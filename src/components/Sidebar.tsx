@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { GooglePlayIcon, AppStoreIcon, GitHubIcon, DeployLogo } from "@/components/Icons";
+import { getVaultHeaders } from "@/lib/credentials/client-vault";
 
 const NAV = [
   { href: "/", label: "Dashboard", icon: LayoutGrid },
@@ -41,7 +42,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
   useEffect(() => {
     function loadStatus() {
-      fetch("/api/credentials")
+      fetch("/api/credentials", { headers: getVaultHeaders() })
         .then((r) => r.json())
         .then((data) => {
           if (data?.providers) {
@@ -59,8 +60,12 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
     }
 
     loadStatus();
+    window.addEventListener("appflow-credentials-updated", loadStatus);
     const interval = setInterval(loadStatus, 5000);
-    return () => clearInterval(interval);
+    return () => {
+      window.removeEventListener("appflow-credentials-updated", loadStatus);
+      clearInterval(interval);
+    };
   }, [pathname]);
 
   return (

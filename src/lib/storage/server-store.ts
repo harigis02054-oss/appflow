@@ -1,12 +1,17 @@
 import fs from "fs";
 import path from "path";
+import os from "os";
 
-const BUILDS_DIR = path.join(process.cwd(), ".builds");
+const BUILDS_DIR = process.env.VERCEL
+  ? path.join(os.tmpdir(), ".builds")
+  : path.join(process.cwd(), ".builds");
 
 function ensureBuildsDir() {
-  if (!fs.existsSync(BUILDS_DIR)) {
-    fs.mkdirSync(BUILDS_DIR, { recursive: true });
-  }
+  try {
+    if (!fs.existsSync(BUILDS_DIR)) {
+      fs.mkdirSync(BUILDS_DIR, { recursive: true });
+    }
+  } catch {}
 }
 
 function getCollectionFilePath(collection: string): string {

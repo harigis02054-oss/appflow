@@ -17,6 +17,7 @@ import {
   Database,
 } from "lucide-react";
 import { GooglePlayIcon, AppStoreIcon, GitHubIcon, SupabaseIcon } from "@/components/Icons";
+import { getLocalVault, setLocalVault } from "@/lib/credentials/client-vault";
 
 type ProviderType = "github" | "google-play" | "apple" | "keystore" | "supabase";
 
@@ -135,14 +136,19 @@ export function AddApiModal({
   async function saveGitHub() {
     if (!ghToken.trim()) return;
     setGhSaving(true);
+    setLocalVault({ GITHUB_TOKEN: ghToken.trim() });
     try {
       const res = await fetch("/api/credentials", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-appflow-vault": JSON.stringify(getLocalVault()),
+        },
         body: JSON.stringify({ type: "github", data: { token: ghToken } }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
+        if (data.vault) setLocalVault(data.vault);
         setAlert({
           type: "success",
           message: "GitHub API credentials saved to server securely.",
@@ -235,10 +241,14 @@ export function AddApiModal({
   async function saveGooglePlay() {
     if (!gpJson.trim()) return;
     setGpSaving(true);
+    setLocalVault({ GOOGLE_SERVICE_ACCOUNT_JSON: gpJson.trim() });
     try {
       const res = await fetch("/api/credentials", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-appflow-vault": JSON.stringify(getLocalVault()),
+        },
         body: JSON.stringify({
           type: "google-play",
           data: { jsonContent: gpJson },
@@ -246,6 +256,7 @@ export function AddApiModal({
       });
       const data = await res.json();
       if (res.ok && data.success) {
+        if (data.vault) setLocalVault(data.vault);
         setAlert({
           type: "success",
           message: "Google Play Console API credentials saved to server securely.",
@@ -320,10 +331,18 @@ export function AddApiModal({
   async function saveApple() {
     if (!appleIssuer.trim() || !appleKeyId.trim() || !applePrivateKey.trim()) return;
     setAppleSaving(true);
+    setLocalVault({
+      APPLE_ISSUER_ID: appleIssuer.trim(),
+      APPLE_KEY_ID: appleKeyId.trim(),
+      APPLE_PRIVATE_KEY: applePrivateKey.trim(),
+    });
     try {
       const res = await fetch("/api/credentials", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-appflow-vault": JSON.stringify(getLocalVault()),
+        },
         body: JSON.stringify({
           type: "apple",
           data: {
@@ -335,6 +354,7 @@ export function AddApiModal({
       });
       const data = await res.json();
       if (res.ok && data.success) {
+        if (data.vault) setLocalVault(data.vault);
         setAlert({
           type: "success",
           message: "Apple Developer credentials saved to server securely.",
@@ -361,10 +381,19 @@ export function AddApiModal({
       return;
     }
     setKsSaving(true);
+    setLocalVault({
+      ANDROID_KEYSTORE_PATH: ksPath.trim(),
+      ANDROID_KEYSTORE_PASSWORD: ksPassword.trim(),
+      ANDROID_KEY_ALIAS: ksAlias.trim(),
+      ...(ksKeyPassword ? { ANDROID_KEY_PASSWORD: ksKeyPassword.trim() } : {}),
+    });
     try {
       const res = await fetch("/api/credentials", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-appflow-vault": JSON.stringify(getLocalVault()),
+        },
         body: JSON.stringify({
           type: "keystore",
           data: {
@@ -377,6 +406,7 @@ export function AddApiModal({
       });
       const data = await res.json();
       if (res.ok && data.success) {
+        if (data.vault) setLocalVault(data.vault);
         setAlert({
           type: "success",
           message: "Android keystore signing credentials saved securely.",
@@ -432,10 +462,20 @@ export function AddApiModal({
       return;
     }
     setSbSaving(true);
+    setLocalVault({
+      SUPABASE_URL: sbUrl.trim(),
+      NEXT_PUBLIC_SUPABASE_URL: sbUrl.trim(),
+      SUPABASE_SERVICE_ROLE_KEY: sbKey.trim(),
+      SUPABASE_SECRET_KEY: sbKey.trim(),
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: sbKey.trim(),
+    });
     try {
       const res = await fetch("/api/credentials", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-appflow-vault": JSON.stringify(getLocalVault()),
+        },
         body: JSON.stringify({
           type: "supabase",
           data: { url: sbUrl.trim(), key: sbKey.trim() },
@@ -443,6 +483,7 @@ export function AddApiModal({
       });
       const data = await res.json();
       if (res.ok) {
+        if (data.vault) setLocalVault(data.vault);
         setAlert({
           type: "success",
           message: "Supabase database credentials saved securely to server vault!",

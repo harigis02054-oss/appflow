@@ -21,6 +21,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { GooglePlayIcon, AppStoreIcon, GitHubIcon } from "@/components/Icons";
+import { getVaultHeaders } from "@/lib/credentials/client-vault";
 
 export default function DashboardPage() {
   const [apps, setApps] = useState<AppRecord[]>([]);
@@ -40,21 +41,29 @@ export default function DashboardPage() {
     setReleases(getReleases());
     setActivity(getActivity());
 
-    fetch("/api/credentials")
-      .then((r) => r.json())
-      .then((data) => {
-        if (data?.providers) {
-          setApiStatus({
-            github: Boolean(data.providers.github?.configured),
-            googlePlay: Boolean(
-              data.providers.googlePlay?.configured ||
-                data.providers["google-play"]?.configured
-            ),
-            apple: Boolean(data.providers.apple?.configured),
-          });
-        }
-      })
-      .catch(() => {});
+    function refreshCreds() {
+      fetch("/api/credentials", { headers: getVaultHeaders() })
+        .then((r) => r.json())
+        .then((data) => {
+          if (data?.providers) {
+            setApiStatus({
+              github: Boolean(data.providers.github?.configured),
+              googlePlay: Boolean(
+                data.providers.googlePlay?.configured ||
+                  data.providers["google-play"]?.configured
+              ),
+              apple: Boolean(data.providers.apple?.configured),
+            });
+          }
+        })
+        .catch(() => {});
+    }
+
+    refreshCreds();
+    window.addEventListener("appflow-credentials-updated", refreshCreds);
+    return () => {
+      window.removeEventListener("appflow-credentials-updated", refreshCreds);
+    };
   }, []);
 
   const failedBuilds = builds.filter((b) => b.status === "failed").length;
@@ -87,7 +96,7 @@ export default function DashboardPage() {
         open={apiModalOpen}
         onClose={() => setApiModalOpen(false)}
         onSuccess={() => {
-          fetch("/api/credentials")
+          fetch("/api/credentials", { headers: getVaultHeaders() })
             .then((r) => r.json())
             .then((data) => {
               if (data?.providers) {

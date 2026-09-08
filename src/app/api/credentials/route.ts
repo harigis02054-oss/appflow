@@ -111,7 +111,16 @@ export async function POST(req: Request) {
     updateEnvVariables(envUpdates);
 
     // Merge into vault cookie
-    const currentVault = parseVaultCookie(req.headers.get("cookie"));
+    let headerVault: Record<string, string> = {};
+    try {
+      const hvRaw = req.headers.get("x-appflow-vault");
+      if (hvRaw) headerVault = JSON.parse(hvRaw);
+    } catch {}
+
+    const currentVault: Record<string, string> = {
+      ...parseVaultCookie(req.headers.get("cookie")),
+      ...headerVault,
+    };
     const newVault: Record<string, string> = { ...currentVault };
     for (const [k, v] of Object.entries(envUpdates)) {
       if (v) {
@@ -126,9 +135,11 @@ export async function POST(req: Request) {
       success: true,
       message: `${type} credentials updated successfully`,
       providers: updatedStatus,
+      vault: newVault,
     });
 
-    res.cookies.set(VAULT_COOKIE_NAME, encodeURIComponent(JSON.stringify(newVault)), {
+    const b64 = Buffer.from(JSON.stringify(newVault)).toString("base64");
+    res.cookies.set(VAULT_COOKIE_NAME, b64, {
       path: "/",
       maxAge: 31536000,
       sameSite: "lax",
@@ -190,7 +201,16 @@ export async function DELETE(req: Request) {
 
     updateEnvVariables(envDeletions);
 
-    const currentVault = parseVaultCookie(req.headers.get("cookie"));
+    let headerVault: Record<string, string> = {};
+    try {
+      const hvRaw = req.headers.get("x-appflow-vault");
+      if (hvRaw) headerVault = JSON.parse(hvRaw);
+    } catch {}
+
+    const currentVault: Record<string, string> = {
+      ...parseVaultCookie(req.headers.get("cookie")),
+      ...headerVault,
+    };
     for (const k of Object.keys(envDeletions)) {
       delete currentVault[k];
       delete process.env[k];
@@ -201,9 +221,11 @@ export async function DELETE(req: Request) {
       success: true,
       message: `${type} credentials removed`,
       providers: updatedStatus,
+      vault: currentVault,
     });
 
-    res.cookies.set(VAULT_COOKIE_NAME, encodeURIComponent(JSON.stringify(currentVault)), {
+    const b64 = Buffer.from(JSON.stringify(currentVault)).toString("base64");
+    res.cookies.set(VAULT_COOKIE_NAME, b64, {
       path: "/",
       maxAge: 31536000,
       sameSite: "lax",

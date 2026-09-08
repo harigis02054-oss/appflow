@@ -17,7 +17,7 @@ import { getTestingOverview } from "../testing/store";
 import { listTeamMembers, addTeamMember, removeTeamMember } from "../team/store";
 import { listAutomations, saveAllAutomations } from "../automations/store";
 import { listNotifications, addNotification } from "../notifications/store";
-import { syncEnvFromDisk } from "../credentials/manager";
+import { syncEnvFromDisk, syncEnvFromRequest } from "../credentials/manager";
 
 export interface StorageProvider {
   name: string;
@@ -338,8 +338,10 @@ export class SupabaseStorageProvider implements StorageProvider {
  * Selects Supabase driver if SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are defined;
  * falls back seamlessly to atomic LocalStorageProvider.
  */
-export function getStorageProvider(): StorageProvider {
-  if (process.env.NODE_ENV !== "test") {
+export function getStorageProvider(req?: Request): StorageProvider {
+  if (req) {
+    syncEnvFromRequest(req);
+  } else if (process.env.NODE_ENV !== "test") {
     syncEnvFromDisk();
   }
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;

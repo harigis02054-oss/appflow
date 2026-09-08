@@ -61,7 +61,28 @@ export function parseVaultCookie(cookieHeader?: string | null): Record<string, s
   try {
     const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${VAULT_COOKIE_NAME}=([^;]*)`));
     if (!match) return {};
-    const raw = decodeURIComponent(match[1]);
+    let raw = match[1].trim();
+
+    // 1. Try base64 decoding
+    try {
+      const b64Decoded = Buffer.from(decodeURIComponent(raw), "base64").toString("utf-8");
+      if (b64Decoded.trim().startsWith("{") && b64Decoded.trim().endsWith("}")) {
+        const parsed = JSON.parse(b64Decoded);
+        if (typeof parsed === "object" && parsed !== null) return parsed;
+      }
+    } catch {}
+
+    // 2. Try repeated URI decoding
+    while (raw.includes("%")) {
+      try {
+        const decoded = decodeURIComponent(raw);
+        if (decoded === raw) break;
+        raw = decoded;
+      } catch {
+        break;
+      }
+    }
+
     const parsed = JSON.parse(raw);
     return typeof parsed === "object" && parsed !== null ? parsed : {};
   } catch {
@@ -80,10 +101,27 @@ export function syncEnvFromVault(vault: Record<string, string>): void {
 export function syncEnvFromRequest(req?: Request): Record<string, string> {
   syncEnvFromDisk();
   if (!req) return {};
+
+  let combinedVault: Record<string, string> = {};
+
+  // 1. Check x-appflow-vault header
+  const headerVaultRaw = req.headers.get("x-appflow-vault");
+  if (headerVaultRaw) {
+    try {
+      const headerVault = JSON.parse(headerVaultRaw);
+      if (typeof headerVault === "object" && headerVault !== null) {
+        combinedVault = { ...combinedVault, ...headerVault };
+      }
+    } catch {}
+  }
+
+  // 2. Check cookie header
   const cookieHeader = req.headers.get("cookie");
-  const vault = parseVaultCookie(cookieHeader);
-  syncEnvFromVault(vault);
-  return vault;
+  const cookieVault = parseVaultCookie(cookieHeader);
+  combinedVault = { ...cookieVault, ...combinedVault };
+
+  syncEnvFromVault(combinedVault);
+  return combinedVault;
 }
 
 /**

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getStorageProvider } from "@/lib/storage/provider";
+import { syncEnvFromRequest } from "@/lib/credentials/manager";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +9,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    syncEnvFromRequest(_request);
     const { id } = await params;
     const provider = getStorageProvider();
     const app = await provider.getApp(id);
@@ -28,6 +30,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    syncEnvFromRequest(request);
     const { id } = await params;
     const body = await request.json();
     const provider = getStorageProvider();
@@ -57,6 +60,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    syncEnvFromRequest(_request);
     const { id } = await params;
     const provider = getStorageProvider();
     const deleted = await provider.deleteApp(id);

@@ -18,6 +18,12 @@ import {
   Key,
 } from "lucide-react";
 import { GooglePlayIcon, AppStoreIcon, GitHubIcon, SupabaseIcon } from "@/components/Icons";
+import {
+  getLocalVault,
+  setLocalVault,
+  removeKeysFromLocalVault,
+  getVaultHeaders,
+} from "@/lib/credentials/client-vault";
 
 interface IntegrationStatus {
   key: "github" | "google-play" | "apple" | "android-keystore" | "supabase";
@@ -100,16 +106,21 @@ export default function CredentialsPage() {
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" | "info" } | null>(null);
 
   const load = useCallback(async () => {
+    const vHeaders = getVaultHeaders();
     const [credsData, gh, gp, ap, sign, sp, tc, buildsRes] = await Promise.all([
-      fetch("/api/credentials").then((r) => r.json()).catch(() => ({})),
-      fetch("/api/github/status").then((r) => r.json()).catch(() => ({})),
-      fetch("/api/google-play/status").then((r) => r.json()).catch(() => ({})),
-      fetch("/api/apple/status").then((r) => r.json()).catch(() => ({})),
-      fetch("/api/signing/status").then((r) => r.json()).catch(() => ({})),
-      fetch("/api/supabase/status").then((r) => r.json()).catch(() => ({})),
-      fetch("/api/builds/environment").then((r) => r.json()).catch(() => null),
-      fetch("/api/builds").then((r) => r.json()).catch(() => ({ builds: [] })),
+      fetch("/api/credentials", { headers: vHeaders }).then((r) => r.json()).catch(() => ({})),
+      fetch("/api/github/status", { headers: vHeaders }).then((r) => r.json()).catch(() => ({})),
+      fetch("/api/google-play/status", { headers: vHeaders }).then((r) => r.json()).catch(() => ({})),
+      fetch("/api/apple/status", { headers: vHeaders }).then((r) => r.json()).catch(() => ({})),
+      fetch("/api/signing/status", { headers: vHeaders }).then((r) => r.json()).catch(() => ({})),
+      fetch("/api/supabase/status", { headers: vHeaders }).then((r) => r.json()).catch(() => ({})),
+      fetch("/api/builds/environment", { headers: vHeaders }).then((r) => r.json()).catch(() => null),
+      fetch("/api/builds", { headers: vHeaders }).then((r) => r.json()).catch(() => ({ builds: [] })),
     ]);
+
+    if (credsData?.vault) {
+      setLocalVault(credsData.vault);
+    }
 
     const p = credsData?.providers || {};
 
@@ -216,6 +227,13 @@ export default function CredentialsPage() {
 
   useEffect(() => {
     load();
+    const handleUpdate = () => load();
+    window.addEventListener("appflow-credentials-updated", handleUpdate);
+    window.addEventListener("focus", handleUpdate);
+    return () => {
+      window.removeEventListener("appflow-credentials-updated", handleUpdate);
+      window.removeEventListener("focus", handleUpdate);
+    };
   }, [load]);
 
   async function handleDisconnect(key: string) {
@@ -225,11 +243,19 @@ export default function CredentialsPage() {
 
     const type = key === "android-keystore" ? "keystore" : key;
     try {
+      const vHeaders = getVaultHeaders();
       const res = await fetch(`/api/credentials?type=${type}`, {
         method: "DELETE",
+        headers: vHeaders,
       });
       const data = await res.json();
       if (res.ok) {
+        if (key === "github") removeKeysFromLocalVault(["GITHUB_TOKEN"]);
+        else if (key === "google-play") removeKeysFromLocalVault(["GOOGLE_SERVICE_ACCOUNT_JSON", "GOOGLE_SERVICE_ACCOUNT_JSON_PATH"]);
+        else if (key === "apple") removeKeysFromLocalVault(["APPLE_ISSUER_ID", "APPLE_KEY_ID", "APPLE_PRIVATE_KEY"]);
+        else if (key === "android-keystore") removeKeysFromLocalVault(["ANDROID_KEYSTORE_PATH", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEYSTORE_BASE64"]);
+        else if (key === "supabase") removeKeysFromLocalVault(["SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEY", "NEXT_PUBLIC_SUPABASE_ANON_KEY", "SUPABASE_KEY"]);
+
         setToast({ message: `${key} credentials removed from server.`, type: "info" });
         load();
       } else {
@@ -242,9 +268,10 @@ export default function CredentialsPage() {
 
   async function handleQuickTest(key: string) {
     setTestingKey(key);
+    const vHeaders = getVaultHeaders();
     try {
       if (key === "github") {
-        const res = await fetch("/api/github/status");
+        const res = await fetch("/api/github/status", { headers: vHeaders });
         const data = await res.json();
         if (data.configured) {
           setToast({ message: "GitHub connection verified & active!", type: "success" });
@@ -252,7 +279,7 @@ export default function CredentialsPage() {
           setToast({ message: "GitHub token is not configured.", type: "error" });
         }
       } else if (key === "google-play") {
-        const res = await fetch("/api/google-play/status");
+        const res = await fetch("/api/google-play/status", { headers: vHeaders });
         const data = await res.json();
         if (data.valid) {
           setToast({ message: `Google Play authenticated (${data.clientEmail})`, type: "success" });
@@ -260,7 +287,7 @@ export default function CredentialsPage() {
           setToast({ message: data.error || "Google Play authentication failed.", type: "error" });
         }
       } else if (key === "apple") {
-        const res = await fetch("/api/apple/status");
+        const res = await fetch("/api/apple/status", { headers: vHeaders });
         const data = await res.json();
         if (data.valid) {
           setToast({ message: "Apple App Store Connect connection verified!", type: "success" });
@@ -268,7 +295,7 @@ export default function CredentialsPage() {
           setToast({ message: data.error || "Apple App Store Connect rejected keys.", type: "error" });
         }
       } else if (key === "android-keystore") {
-        const res = await fetch("/api/signing/status");
+        const res = await fetch("/api/signing/status", { headers: vHeaders });
         const data = await res.json();
         if (data.configured && data.keystorePresent) {
           setToast({ message: `Keystore verified: ${data.keyAliasMasked}`, type: "success" });
@@ -276,7 +303,7 @@ export default function CredentialsPage() {
           setToast({ message: "Keystore file or credentials missing.", type: "error" });
         }
       } else if (key === "supabase") {
-        const res = await fetch("/api/supabase/status");
+        const res = await fetch("/api/supabase/status", { headers: vHeaders });
         const data = await res.json();
         if (data.valid) {
           setToast({ message: `Supabase database connected (${data.projectRef || "active"})!`, type: "success" });
