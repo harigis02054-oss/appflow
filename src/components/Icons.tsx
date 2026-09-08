@@ -48,7 +48,7 @@ export function DeployLogo({ size = 32 }: { size?: number }) {
     <div className="inline-flex items-center gap-2.5 select-none">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src="/appflow-icon.png"
+        src="/appflow-icon.png?v=3"
         alt="AppFlow"
         width={size}
         height={size}
