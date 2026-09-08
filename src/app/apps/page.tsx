@@ -12,7 +12,19 @@ export default function AppsPage() {
   const [apps, setApps] = useState<AppRecord[]>([]);
 
   useEffect(() => {
-    setApps(getApps());
+    function load() {
+      fetch("/api/apps")
+        .then((r) => r.json())
+        .then((data) => {
+          if (Array.isArray(data.apps)) setApps(data.apps);
+        })
+        .catch(() => {
+          setApps(getApps());
+        });
+    }
+    load();
+    window.addEventListener("appflow:storage-change", load);
+    return () => window.removeEventListener("appflow:storage-change", load);
   }, []);
 
   return (

@@ -55,44 +55,71 @@ export default function AppDetailPage({
       return;
     }
 
-    // Auto-restore app record from server builds if not in this browser tab's localStorage
-    fetch("/api/builds")
-      .then((r) => r.json())
+    // Try fetching from server apps API
+    fetch(`/api/apps/${id}`)
+      .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (Array.isArray(data.builds) && data.builds.length > 0) {
-          interface ServerBuildSummary {
-            appId: string;
-            appName: string;
-            repositoryId: string;
-            version: string;
-            buildNumber: number;
-          }
-          const match =
-            data.builds.find((b: ServerBuildSummary) => b.appId === id) ||
-            data.builds.find((b: ServerBuildSummary) => b.appName === "QuickDrop") ||
-            data.builds[0];
-
-          if (match) {
-            const restored = createApp({
-              id,
-              name: match.appName || "QuickDrop",
-              repositoryId: match.repositoryId || "harigis02054-oss/QuickDrop",
-              version: match.version || "1.0.0",
-              androidBuildNumber: match.buildNumber || 1,
-              androidPackage: "com.quickdrop.quickdrop",
-            });
-            setApp(restored);
-            setBuilds(getBuildsForApp(restored.id));
-            return;
-          }
+        if (data && data.app) {
+          setApp(data.app);
+          setRepo(getRepository(data.app.repositoryId));
+          setBuilds(getBuildsForApp(data.app.id));
+          return;
         }
-        setApp(undefined);
+
+        // Fallback: restore app record from server builds if not yet recorded
+        return fetch("/api/builds")
+          .then((r) => (r.ok ? r.json() : null))
+          .then((buildData) => {
+            if (buildData && Array.isArray(buildData.builds) && buildData.builds.length > 0) {
+              interface ServerBuildSummary {
+                appId: string;
+                appName: string;
+                repositoryId: string;
+                version: string;
+                buildNumber: number;
+              }
+              const match =
+                buildData.builds.find((b: ServerBuildSummary) => b.appId === id) ||
+                buildData.builds.find((b: ServerBuildSummary) => b.appName === "QuickDrop") ||
+                buildData.builds[0];
+
+              if (match) {
+                const restored = createApp({
+                  id,
+                  name: match.appName || "QuickDrop",
+                  repositoryId: match.repositoryId || "harigis02054-oss/QuickDrop",
+                  version: match.version || "1.0.0",
+                  androidBuildNumber: match.buildNumber || 1,
+                  androidPackage: "com.quickdrop.quickdrop",
+                });
+                setApp(restored);
+                setRepo(getRepository(restored.repositoryId));
+                setBuilds(getBuildsForApp(restored.id));
+                return;
+              }
+            }
+            setApp(undefined);
+          });
       })
       .catch(() => setApp(undefined));
   }
 
   useEffect(() => {
     refresh();
+
+    const handleStorageChange = (e: Event) => {
+      const custom = e as CustomEvent<{ collection?: string }>;
+      if (!custom.detail?.collection || custom.detail.collection === "apps" || custom.detail.collection === "builds") {
+        refresh();
+      }
+    };
+
+    if (typeof window !== "undefined") {
+      window.addEventListener("appflow:storage-change", handleStorageChange);
+      return () => {
+        window.removeEventListener("appflow:storage-change", handleStorageChange);
+      };
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 

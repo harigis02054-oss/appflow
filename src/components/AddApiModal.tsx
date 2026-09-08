@@ -14,10 +14,11 @@ import {
   ExternalLink,
   ShieldCheck,
   FileCode,
+  Database,
 } from "lucide-react";
-import { GooglePlayIcon, AppStoreIcon, GitHubIcon } from "@/components/Icons";
+import { GooglePlayIcon, AppStoreIcon, GitHubIcon, SupabaseIcon } from "@/components/Icons";
 
-type ProviderType = "github" | "google-play" | "apple" | "keystore";
+type ProviderType = "github" | "google-play" | "apple" | "keystore" | "supabase";
 
 export function AddApiModal({
   open,
@@ -78,6 +79,18 @@ export function AddApiModal({
   const [ksAlias, setKsAlias] = useState("");
   const [ksKeyPassword, setKsKeyPassword] = useState("");
   const [ksSaving, setKsSaving] = useState(false);
+
+  // Supabase state
+  const [sbUrl, setSbUrl] = useState("");
+  const [sbKey, setSbKey] = useState("");
+  const [sbTesting, setSbTesting] = useState(false);
+  const [sbSaving, setSbSaving] = useState(false);
+  const [sbTestResult, setSbTestResult] = useState<{
+    valid: boolean;
+    projectRef?: string;
+    message?: string;
+    error?: string;
+  } | null>(null);
 
   // Global notification
   const [alert, setAlert] = useState<{
@@ -379,6 +392,76 @@ export function AddApiModal({
     }
   }
 
+  // --- Handlers: Supabase ---
+  async function testSupabase() {
+    if (!sbUrl.trim() || !sbKey.trim()) {
+      setAlert({ type: "error", message: "Please enter both Supabase URL and Key." });
+      return;
+    }
+    setSbTesting(true);
+    setSbTestResult(null);
+    try {
+      const res = await fetch("/api/supabase/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: sbUrl.trim(), key: sbKey.trim() }),
+      });
+      const data = await res.json();
+      setSbTestResult(data);
+      if (data.valid) {
+        setAlert({
+          type: "success",
+          message: data.message || "Supabase connection verified successfully!",
+        });
+      } else {
+        setAlert({
+          type: "error",
+          message: data.error || "Supabase authentication failed.",
+        });
+      }
+    } catch {
+      setAlert({ type: "error", message: "Network error testing Supabase connection." });
+    } finally {
+      setSbTesting(false);
+    }
+  }
+
+  async function saveSupabase() {
+    if (!sbUrl.trim() || !sbKey.trim()) {
+      setAlert({ type: "error", message: "Please enter both Supabase URL and Key." });
+      return;
+    }
+    setSbSaving(true);
+    try {
+      const res = await fetch("/api/credentials", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "supabase",
+          data: { url: sbUrl.trim(), key: sbKey.trim() },
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setAlert({
+          type: "success",
+          message: "Supabase database credentials saved securely to server vault!",
+        });
+        onSuccess?.();
+        setTimeout(onClose, 1200);
+      } else {
+        setAlert({
+          type: "error",
+          message: data.error || "Failed to save Supabase credentials.",
+        });
+      }
+    } catch {
+      setAlert({ type: "error", message: "Network error saving credentials." });
+    } finally {
+      setSbSaving(false);
+    }
+  }
+
   return (
     <Modal
       open={open}
@@ -450,6 +533,17 @@ export function AddApiModal({
           >
             <Key className="w-4 h-4 text-amber-500" />
             <span>Android Keystore</span>
+          </button>
+          <button
+            onClick={() => setActiveTab("supabase")}
+            className={`flex items-center gap-2 px-4 py-2.5 text-[13px] font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap rounded-t-lg ${
+              activeTab === "supabase"
+                ? "border-[#0071E3] text-[#0071E3] dark:text-blue-400 bg-blue-50/60 dark:bg-blue-500/10"
+                : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-[#181c26]/60"
+            }`}
+          >
+            <SupabaseIcon size={16} />
+            <span>Supabase Database</span>
           </button>
         </div>
 
@@ -844,6 +938,105 @@ export function AddApiModal({
                 disabled={!ksPath || !ksPassword || !ksAlias}
               >
                 Save Keystore Configuration
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* --- SUPABASE TAB --- */}
+        {activeTab === "supabase" && (
+          <div className="space-y-5 animate-fade-in">
+            <div className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 dark:bg-[#141722] border border-slate-200 dark:border-[#222734]">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-emerald-600 dark:text-emerald-400">
+                  <SupabaseIcon size={20} />
+                </div>
+                <div>
+                  <h4 className="text-[13.5px] font-bold text-slate-900 dark:text-white">
+                    Supabase PostgreSQL Connection
+                  </h4>
+                  <p className="text-[11.5px] text-slate-500 dark:text-slate-400">
+                    Eliminates localStorage and provides centralized persistence for apps, builds, and pipelines.
+                  </p>
+                </div>
+              </div>
+              <a
+                href="https://supabase.com/dashboard"
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center gap-1.5 text-xs text-[#0071E3] dark:text-blue-400 hover:underline font-semibold"
+              >
+                <span>Dashboard</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+
+            <div className="space-y-3.5">
+              <div>
+                <label className="text-[12.5px] font-bold text-slate-800 dark:text-slate-200 block mb-1">
+                  Supabase Project URL
+                </label>
+                <input
+                  type="text"
+                  value={sbUrl}
+                  onChange={(e) => setSbUrl(e.target.value)}
+                  placeholder="https://your-project.supabase.co"
+                  className="w-full bg-white dark:bg-[#141722] border border-slate-300 dark:border-[#262c3b] px-3.5 py-2 text-[12.5px] text-slate-900 dark:text-white mono rounded-[10px] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/30"
+                />
+              </div>
+
+              <div>
+                <label className="text-[12.5px] font-bold text-slate-800 dark:text-slate-200 block mb-1">
+                  Supabase Secret Key / Service Role Key
+                </label>
+                <SecretInput
+                  value={sbKey}
+                  onChange={setSbKey}
+                  placeholder="sb_secret_... or eyJhbGciOi..."
+                />
+                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
+                  Use your project service_role secret key for unrestricted server-side pipeline persistence.
+                </p>
+              </div>
+
+              {sbTestResult && (
+                <div
+                  className={`p-3.5 rounded-xl border text-xs flex items-center gap-2.5 ${
+                    sbTestResult.valid
+                      ? "bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-400"
+                      : "bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/30 text-rose-800 dark:text-rose-400"
+                  }`}
+                >
+                  {sbTestResult.valid ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                  )}
+                  <span>
+                    {sbTestResult.valid
+                      ? `Successfully connected to Supabase (Project: ${sbTestResult.projectRef || "Verified"})!`
+                      : sbTestResult.error || "Connection test failed."}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-[#222734]">
+              <Button
+                variant="secondary"
+                onClick={testSupabase}
+                loading={sbTesting}
+                disabled={!sbUrl || !sbKey}
+              >
+                Test Connection
+              </Button>
+              <Button
+                variant="primary"
+                onClick={saveSupabase}
+                loading={sbSaving}
+                disabled={!sbUrl || !sbKey}
+              >
+                Save Supabase Configuration
               </Button>
             </div>
           </div>

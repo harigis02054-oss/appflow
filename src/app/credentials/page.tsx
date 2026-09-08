@@ -17,10 +17,10 @@ import {
   Trash2,
   Key,
 } from "lucide-react";
-import { GooglePlayIcon, AppStoreIcon, GitHubIcon } from "@/components/Icons";
+import { GooglePlayIcon, AppStoreIcon, GitHubIcon, SupabaseIcon } from "@/components/Icons";
 
 interface IntegrationStatus {
-  key: "github" | "google-play" | "apple" | "android-keystore";
+  key: "github" | "google-play" | "apple" | "android-keystore" | "supabase";
   label: string;
   iconComponent: React.ComponentType<{ size?: number }>;
   configured: boolean | null;
@@ -73,6 +73,14 @@ export default function CredentialsPage() {
       ],
       docsHint: "Production upload keystore (.jks/.keystore) used to sign release AAB bundles for Google Play.",
     },
+    {
+      key: "supabase",
+      label: "Supabase PostgreSQL Database",
+      iconComponent: SupabaseIcon,
+      configured: null,
+      envVars: ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"],
+      docsHint: "Cloud PostgreSQL database engine for persistent pipelines, apps, builds, and audit logs.",
+    },
   ]);
 
   const [toolchain, setToolchain] = useState<ToolchainStatus | null>(null);
@@ -87,16 +95,17 @@ export default function CredentialsPage() {
   });
 
   const [modalOpen, setModalOpen] = useState(false);
-  const [modalTab, setModalTab] = useState<"github" | "google-play" | "apple" | "keystore">("github");
+  const [modalTab, setModalTab] = useState<"github" | "google-play" | "apple" | "keystore" | "supabase">("github");
   const [testingKey, setTestingKey] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" | "info" } | null>(null);
 
   const load = useCallback(async () => {
-    const [gh, gp, ap, sign, tc, buildsRes] = await Promise.all([
+    const [gh, gp, ap, sign, sp, tc, buildsRes] = await Promise.all([
       fetch("/api/github/status").then((r) => r.json()).catch(() => ({})),
       fetch("/api/google-play/status").then((r) => r.json()).catch(() => ({})),
       fetch("/api/apple/status").then((r) => r.json()).catch(() => ({})),
       fetch("/api/signing/status").then((r) => r.json()).catch(() => ({})),
+      fetch("/api/supabase/status").then((r) => r.json()).catch(() => ({})),
       fetch("/api/builds/environment").then((r) => r.json()).catch(() => null),
       fetch("/api/builds").then((r) => r.json()).catch(() => ({ builds: [] })),
     ]);
@@ -143,6 +152,18 @@ export default function CredentialsPage() {
             extraInfo: sign.configured
               ? `Alias: ${sign.keyAliasMasked || "Configured"}`
               : "Awaiting keystore file and password configuration",
+          };
+        }
+        if (s.key === "supabase") {
+          return {
+            ...s,
+            configured: Boolean(sp.configured),
+            valid: Boolean(sp.valid),
+            extraInfo: sp.valid
+              ? `Project: ${sp.projectRef || "Connected"}`
+              : sp.configured
+              ? `Notice: ${sp.error}`
+              : "Awaiting SUPABASE_URL and key configuration",
           };
         }
         return s;
@@ -234,6 +255,14 @@ export default function CredentialsPage() {
         } else {
           setToast({ message: "Keystore file or credentials missing.", type: "error" });
         }
+      } else if (key === "supabase") {
+        const res = await fetch("/api/supabase/status");
+        const data = await res.json();
+        if (data.valid) {
+          setToast({ message: `Supabase database connected (${data.projectRef || "active"})!`, type: "success" });
+        } else {
+          setToast({ message: data.error || "Supabase connection failed.", type: "error" });
+        }
       }
       load();
     } catch {
@@ -243,7 +272,7 @@ export default function CredentialsPage() {
     }
   }
 
-  function openAddModal(tab: "github" | "google-play" | "apple" | "keystore") {
+  function openAddModal(tab: "github" | "google-play" | "apple" | "keystore" | "supabase") {
     setModalTab(tab);
     setModalOpen(true);
   }

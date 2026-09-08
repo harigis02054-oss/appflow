@@ -1,10 +1,10 @@
 // Storage abstraction.
 //
 // Every collection (apps, repositories, builds, releases, activity, settings)
-// reads and writes through this single driver interface. Today it's backed by
-// localStorage. When you move to Supabase or Firebase, only this file's
-// implementation changes — nothing in lib/storage/apps.ts, repositories.ts,
-// etc. or in the UI needs to know where the data actually lives.
+// reads and writes through this single driver interface.
+//
+// Backed by persistent server-side storage and Supabase PostgreSQL via /api/storage.
+// Completely independent of browser window.localStorage.
 
 export interface StorageDriver {
   getAll<T>(collection: string): T[];
@@ -12,64 +12,138 @@ export interface StorageDriver {
   clear(collection: string): void;
 }
 
-const NAMESPACE = "appflow";
-
 function isBrowser() {
   return typeof window !== "undefined";
 }
 
-class LocalStorageDriver implements StorageDriver {
-  private memoryStore: Map<string, string> = new Map();
+class ServerStorageDriver implements StorageDriver {
+  private memoryCache: Map<string, unknown[]> = new Map();
+  private pendingFetches: Set<string> = new Set();
+  private broadcastChannel: BroadcastChannel | null = null;
+  private migratedLegacy: boolean = false;
 
-  private key(collection: string) {
-    return `${NAMESPACE}:${collection}`;
-  }
+  constructor() {
+    if (isBrowser()) {
+      try {
+        if ("BroadcastChannel" in window) {
+          this.broadcastChannel = new BroadcastChannel("appflow:storage-sync");
+          this.broadcastChannel.onmessage = (event) => {
+            if (event.data?.collection && Array.isArray(event.data?.items)) {
+              this.memoryCache.set(event.data.collection, event.data.items);
+              window.dispatchEvent(
+                new CustomEvent("appflow:storage-change", {
+                  detail: { collection: event.data.collection },
+                })
+              );
+            }
+          };
+        }
+      } catch {}
 
-  getAll<T>(collection: string): T[] {
-    try {
-      let raw: string | null = null;
-      if (isBrowser()) {
-        raw = window.localStorage.getItem(this.key(collection));
-      } else {
-        raw = this.memoryStore.get(this.key(collection)) || null;
-      }
-      if (!raw) return [];
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? (parsed as T[]) : [];
-    } catch (err) {
-      console.error(`[storage] failed to read "${collection}"`, err);
-      return [];
+      // One-time legacy migration: if user previously had data in localStorage,
+      // upload it to the server store and clean up localStorage.
+      this.migrateLegacyLocalStorage();
     }
   }
 
-  setAll<T>(collection: string, items: T[]): void {
+  private migrateLegacyLocalStorage() {
+    if (!isBrowser() || this.migratedLegacy) return;
+    this.migratedLegacy = true;
     try {
-      const serialized = JSON.stringify(items);
-      if (isBrowser()) {
-        window.localStorage.setItem(this.key(collection), serialized);
-        window.dispatchEvent(
-          new CustomEvent("appflow:storage-change", { detail: { collection } })
-        );
-      } else {
-        this.memoryStore.set(this.key(collection), serialized);
+      const collections = ["apps", "repositories", "builds", "releases", "activity", "settings"];
+      for (const col of collections) {
+        const key = `appflow:${col}`;
+        const raw = window.localStorage.getItem(key);
+        if (raw) {
+          try {
+            const items = JSON.parse(raw);
+            if (Array.isArray(items) && items.length > 0) {
+              fetch("/api/storage", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ collection: col, items }),
+              }).catch(() => {});
+            }
+          } catch {}
+          window.localStorage.removeItem(key);
+        }
       }
-    } catch (err) {
-      console.error(`[storage] failed to write "${collection}"`, err);
+    } catch {}
+  }
+
+  getAll<T>(collection: string): T[] {
+    if (!this.memoryCache.has(collection)) {
+      if (isBrowser() && !this.pendingFetches.has(collection)) {
+        this.pendingFetches.add(collection);
+        fetch(`/api/storage?collection=${encodeURIComponent(collection)}`)
+          .then((res) => (res.ok ? res.json() : null))
+          .then((data) => {
+            if (data && Array.isArray(data.items)) {
+              this.memoryCache.set(collection, data.items);
+              window.dispatchEvent(
+                new CustomEvent("appflow:storage-change", { detail: { collection } })
+              );
+            }
+          })
+          .catch(() => {})
+          .finally(() => {
+            this.pendingFetches.delete(collection);
+          });
+      }
+      return [];
+    }
+
+    return (this.memoryCache.get(collection) as T[]) || [];
+  }
+
+  setAll<T>(collection: string, items: T[]): void {
+    this.memoryCache.set(collection, items);
+
+    if (isBrowser()) {
+      window.dispatchEvent(
+        new CustomEvent("appflow:storage-change", { detail: { collection } })
+      );
+
+      if (this.broadcastChannel) {
+        try {
+          this.broadcastChannel.postMessage({ collection, items });
+        } catch {}
+      }
+
+      fetch("/api/storage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ collection, items }),
+      }).catch((err) => {
+        console.error(`[storage] Background sync failed for "${collection}":`, err);
+      });
     }
   }
 
   clear(collection: string): void {
+    this.memoryCache.delete(collection);
+
     if (isBrowser()) {
-      window.localStorage.removeItem(this.key(collection));
-    } else {
-      this.memoryStore.delete(this.key(collection));
+      window.dispatchEvent(
+        new CustomEvent("appflow:storage-change", { detail: { collection } })
+      );
+
+      if (this.broadcastChannel) {
+        try {
+          this.broadcastChannel.postMessage({ collection, items: [] });
+        } catch {}
+      }
+
+      fetch(`/api/storage?collection=${encodeURIComponent(collection)}`, {
+        method: "DELETE",
+      }).catch((err) => {
+        console.error(`[storage] Background clear failed for "${collection}":`, err);
+      });
     }
   }
 }
 
-// Swap this line for a Supabase/Firebase-backed driver later.
-// e.g. export const driver: StorageDriver = new SupabaseDriver(supabaseClient);
-export const driver: StorageDriver = new LocalStorageDriver();
+export const driver: StorageDriver = new ServerStorageDriver();
 
 export function newId(): string {
   if (isBrowser() && "randomUUID" in window.crypto) {

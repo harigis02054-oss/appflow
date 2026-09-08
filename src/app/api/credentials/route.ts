@@ -81,6 +81,16 @@ export async function POST(req: Request) {
       if (keyPassword) {
         envUpdates["ANDROID_KEY_PASSWORD"] = keyPassword.trim();
       }
+    } else if (type === "supabase") {
+      const { url, key } = data;
+      if (!url || !key) {
+        return NextResponse.json(
+          { error: "Supabase URL and API Key are required" },
+          { status: 400 }
+        );
+      }
+      envUpdates["SUPABASE_URL"] = url.trim();
+      envUpdates["SUPABASE_SERVICE_ROLE_KEY"] = key.trim();
     } else {
       return NextResponse.json(
         { error: `Unknown provider type: ${type}` },
@@ -134,6 +144,11 @@ export async function DELETE(req: Request) {
       envDeletions["ANDROID_KEYSTORE_PASSWORD"] = null;
       envDeletions["ANDROID_KEY_ALIAS"] = null;
       envDeletions["ANDROID_KEY_PASSWORD"] = null;
+    } else if (type === "supabase") {
+      envDeletions["SUPABASE_URL"] = null;
+      envDeletions["SUPABASE_SERVICE_ROLE_KEY"] = null;
+      envDeletions["NEXT_PUBLIC_SUPABASE_URL"] = null;
+      envDeletions["NEXT_PUBLIC_SUPABASE_ANON_KEY"] = null;
     } else {
       return NextResponse.json(
         { error: `Unknown provider type: ${type}` },

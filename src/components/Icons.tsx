@@ -27,6 +27,22 @@ export function GitHubIcon({ size = 18, className = "" }: { size?: number; class
   );
 }
 
+export function SupabaseIcon({ size = 18, className = "" }: { size?: number; className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={`shrink-0 ${className}`}>
+      <path
+        d="M13.35 21a.75.75 0 01-.7-.49l-2.8-7.7a.75.75 0 01.7-.99h7.45a.75.75 0 01.62 1.18l-4.5 7.5a.75.75 0 01-.77.5z"
+        fill="#3ECF8E"
+      />
+      <path
+        d="M10.65 3a.75.75 0 01.7.49l2.8 7.7a.75.75 0 01-.7.99H6a.75.75 0 01-.62-1.18l4.5-7.5a.75.75 0 01.77-.5z"
+        fill="#3ECF8E"
+        fillOpacity="0.7"
+      />
+    </svg>
+  );
+}
+
 export function DeployLogo({ size = 32 }: { size?: number }) {
   return (
     <div className="inline-flex items-center gap-2.5">

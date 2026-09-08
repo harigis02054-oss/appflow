@@ -70,7 +70,7 @@ export default function NewAppForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function handleCreate() {
+  async function handleCreate() {
     const parsed = parseRepo(repoInput);
     if (!analysis || !parsed) return;
     const { owner, repo: name, fullName } = parsed;
@@ -93,6 +93,14 @@ export default function NewAppForm() {
       iosBundleId: analysis.iosBundleId,
       analysis,
     });
+
+    try {
+      await fetch("/api/apps", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(app),
+      });
+    } catch {}
 
     logActivity(`Created application "${app.name}" from ${fullName}`, "success", app.id);
     router.push(`/apps/${app.id}`);

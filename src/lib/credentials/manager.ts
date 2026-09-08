@@ -47,6 +47,11 @@ export interface CredentialStatusResponse {
     alias?: string;
     pathPresent: boolean;
   };
+  supabase: {
+    configured: boolean;
+    url?: string;
+    projectRef?: string;
+  };
 }
 
 /**
@@ -142,6 +147,24 @@ export function getMaskedCredentialsStatus(): CredentialStatusResponse {
       configured: Boolean(keystorePath && keystorePass && keyAlias),
       alias: keyAlias,
       pathPresent: Boolean(keystorePath && fs.existsSync(keystorePath)),
+    },
+    supabase: {
+      configured: Boolean(
+        (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL) &&
+          (process.env.SUPABASE_SERVICE_ROLE_KEY ||
+            process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+            process.env.SUPABASE_KEY)
+      ),
+      url: (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/$/, "") || undefined,
+      projectRef: (() => {
+        const u = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+        if (!u) return undefined;
+        try {
+          return new URL(u).hostname.split(".")[0];
+        } catch {
+          return undefined;
+        }
+      })(),
     },
   };
 }
