@@ -20,12 +20,31 @@ export default function NewAppForm() {
   const [appName, setAppName] = useState("");
   const [defaultBranch, setDefaultBranch] = useState("main");
 
-  async function runAnalysis(repoId: string) {
-    if (!repoId.includes("/")) {
-      setError('Enter a repository as "owner/repo"');
+  function parseRepo(input: string): { owner: string; repo: string; fullName: string } | null {
+    if (!input) return null;
+    let clean = input.trim();
+    clean = clean.replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "");
+    clean = clean.replace(/^git@github\.com:/i, "");
+    clean = clean.replace(/\.git$/i, "").replace(/\/+$/, "");
+
+    const parts = clean.split("/").filter(Boolean);
+    if (parts.length >= 2) {
+      const owner = parts[parts.length - 2];
+      const repo = parts[parts.length - 1];
+      return { owner, repo, fullName: `${owner}/${repo}` };
+    }
+    return null;
+  }
+
+  async function runAnalysis(rawInput: string) {
+    const parsed = parseRepo(rawInput);
+    if (!parsed) {
+      setError('Enter a repository as "owner/repo" or full GitHub URL');
       return;
     }
-    const [owner, repo] = repoId.split("/");
+    const { owner, repo, fullName } = parsed;
+    // Auto-normalize the displayed input to owner/repo
+    setRepoInput(fullName);
     setAnalyzing(true);
     setError(null);
     setAnalysis(null);
@@ -36,7 +55,7 @@ export default function NewAppForm() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Analysis failed");
       setAnalysis(data.analysis);
-      if (!appName) setAppName(repo);
+      if (!appName || appName === owner) setAppName(repo);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Analysis failed");
     } finally {
@@ -52,21 +71,22 @@ export default function NewAppForm() {
   }, []);
 
   function handleCreate() {
-    if (!analysis || !repoInput.includes("/")) return;
-    const [owner, name] = repoInput.split("/");
+    const parsed = parseRepo(repoInput);
+    if (!analysis || !parsed) return;
+    const { owner, repo: name, fullName } = parsed;
 
     upsertRepository({
-      id: repoInput,
+      id: fullName,
       owner,
       name,
       defaultBranch,
-      htmlUrl: `https://github.com/${repoInput}`,
+      htmlUrl: `https://github.com/${fullName}`,
       private: false,
     });
 
     const app = createApp({
       name: appName || name,
-      repositoryId: repoInput,
+      repositoryId: fullName,
       version: analysis.currentVersion ?? "1.0.0",
       androidBuildNumber: analysis.versionCode ?? 1,
       androidPackage: analysis.androidPackage,
@@ -74,7 +94,7 @@ export default function NewAppForm() {
       analysis,
     });
 
-    logActivity(`Created application "${app.name}" from ${repoInput}`, "success", app.id);
+    logActivity(`Created application "${app.name}" from ${fullName}`, "success", app.id);
     router.push(`/apps/${app.id}`);
   }
 
