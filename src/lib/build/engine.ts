@@ -746,6 +746,15 @@ async function executeBuildPipeline(buildId: string, params: StartBuildParams) {
 
         // Auto-sign bundle if codesigning identity is available
         try {
+          // Unlock headless CI keychain if present
+          const homeDir = process.env.HOME || "/Users/madan.r";
+          const keychainDb = path.join(homeDir, "Library/Keychains/appflow.keychain-db");
+          if (fs.existsSync(keychainDb)) {
+            try {
+              execSync(`security unlock-keychain -p "appflow_ci_secret" "${keychainDb}" 2>/dev/null || true`);
+            } catch {}
+          }
+
           const idOutput = execSync("security find-identity -v -p codesigning", { encoding: "utf8" });
           const match = idOutput.match(/"([^"]*Apple Distribution[^"]*)"/i) || idOutput.match(/"([^"]*Apple Development[^"]*)"/i);
           if (match && match[1]) {
@@ -757,7 +766,9 @@ async function executeBuildPipeline(buildId: string, params: StartBuildParams) {
               for (const fw of fs.readdirSync(fwDir)) {
                 try {
                   execSync(`codesign -f -s "${identity}" --timestamp "${path.join(fwDir, fw)}"`);
-                } catch {}
+                } catch (fwErr: unknown) {
+                  appendServerLog(buildId, `   [SIGNING WARNING]: Framework sign failed: ${fwErr instanceof Error ? fwErr.message : String(fwErr)}`, "warn");
+                }
               }
             }
 
@@ -765,10 +776,12 @@ async function executeBuildPipeline(buildId: string, params: StartBuildParams) {
               const entitlementsArg = entitlementsFile ? `--entitlements "${entitlementsFile}" --generate-entitlement-der` : "";
               execSync(`codesign -f -s "${identity}" ${entitlementsArg} --timestamp "${appTargetDir}"`);
               appendServerLog(buildId, `   [SIGNING]: Successfully signed application executable and bundle with entitlements.`, "info");
-            } catch {}
+            } catch (appSignErr: unknown) {
+              appendServerLog(buildId, `   [SIGNING ERROR]: Runner.app sign failed: ${appSignErr instanceof Error ? appSignErr.message : String(appSignErr)}`, "error");
+            }
           }
-        } catch {
-          // Non-blocking codesigning attempt
+        } catch (ciSignErr: unknown) {
+          appendServerLog(buildId, `   [SIGNING NOTICE]: Automated codesigning could not complete: ${ciSignErr instanceof Error ? ciSignErr.message : String(ciSignErr)}`, "warn");
         }
 
         try {

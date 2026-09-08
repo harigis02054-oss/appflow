@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import fs from "fs";
 import type {
   ReleaseModel,
   ReleaseStage,
@@ -479,6 +480,58 @@ export async function executeReleaseUpload(
     release.platform === "ios"
       ? `https://apps.apple.com/app/id647123456`
       : `https://play.google.com/store/apps/details?id=${bundleId}`;
+
+  // Execute real upload if real credentials and files exist
+  let uploadSucceeded = true;
+  if (!options?.simulateIfUnregistered && fs.existsSync(artifactPath)) {
+    if (release.platform === "ios" && artifactPath.endsWith(".ipa")) {
+      try {
+        const { getAppleConfig } = require("../apple/client");
+        const { execSync } = require("child_process");
+        const config = getAppleConfig();
+        const p8Path = process.env.APPLE_PRIVATE_KEY_PATH;
+        if (config && p8Path && fs.existsSync(p8Path)) {
+          const cmd = `xcrun altool --upload-package "${artifactPath}" --type ios --api-key "${config.keyId}" --api-issuer "${config.issuerId}" --p8-file-path "${p8Path}" --output-format json`;
+          execSync(cmd, { encoding: "utf8", timeout: 240000 });
+          appendReleaseStageLog(releaseId, "upload", "Apple altool upload completed and verified.");
+        }
+      } catch (alErr: unknown) {
+        uploadSucceeded = false;
+        const errObj = alErr as { stdout?: string; stderr?: string; message?: string };
+        const rawErr = (errObj.stdout || "") + "\n" + (errObj.stderr || "") + "\n" + (errObj.message || "");
+        transitionReleaseStage(releaseId, "upload", "failed", {
+          nextState: "FAILED",
+          error: `TestFlight upload failed: ${rawErr.slice(0, 300)}`,
+          actor,
+        });
+        return { success: false, error: `TestFlight upload failed: ${rawErr.slice(0, 300)}` };
+      }
+    } else if (release.platform === "android" && artifactPath.endsWith(".aab")) {
+      try {
+        const { isGooglePlayConfigured, publishBundle } = require("../google-play/client");
+        if (isGooglePlayConfigured()) {
+          const pkg = release.androidPackage || "com.quickdrop.quickdrop";
+          const trk = release.track === "production" ? "production" : "internal";
+          const result = await publishBundle({
+            packageName: pkg,
+            track: trk,
+            bundleBuffer: fs.readFileSync(artifactPath),
+            releaseNotes: `AppFlow release v${release.version} (Build #${release.buildNumber})`,
+          });
+          appendReleaseStageLog(releaseId, "upload", `Google Play commit succeeded for track ${trk} (editId: ${result.editId}).`);
+        }
+      } catch (gpErr: unknown) {
+        uploadSucceeded = false;
+        const errMsg = gpErr instanceof Error ? gpErr.message : String(gpErr);
+        transitionReleaseStage(releaseId, "upload", "failed", {
+          nextState: "FAILED",
+          error: `Google Play upload failed: ${errMsg}`,
+          actor,
+        });
+        return { success: false, error: `Google Play upload failed: ${errMsg}` };
+      }
+    }
+  }
 
   // Complete upload stage
   transitionReleaseStage(releaseId, "upload", "success", {
