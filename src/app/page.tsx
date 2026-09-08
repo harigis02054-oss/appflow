@@ -118,13 +118,15 @@ export default function DashboardPage() {
       <div className="light-card p-6 mb-7 relative overflow-hidden bg-gradient-to-r from-white via-white to-blue-50/40 dark:from-[#12151c] dark:via-[#12151c] dark:to-blue-950/25">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
           <div className="space-y-2">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/appflow-icon.png?v=3" alt="AppFlow" className="w-6 h-6 rounded-[6px] shadow-xs shrink-0" />
               <span className="badge badge-live font-bold">
                 <Rocket className="w-3.5 h-3.5 text-[#00C853]" />
                 Automated Mobile Release Engine
               </span>
-              <span className="text-[12px] text-slate-400 font-mono">•</span>
-              <span className="text-[12px] font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1">
+              <span className="text-[12px] text-slate-400 font-mono hidden sm:inline">•</span>
+              <span className="text-[12px] font-semibold text-slate-600 dark:text-slate-300 hidden sm:flex items-center gap-1">
                 <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 Zero-Exposure KMS Security
               </span>

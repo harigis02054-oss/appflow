@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Sidebar } from "./Sidebar";
 import { NotificationBell } from "./NotificationBell";
 import { ThemeToggle } from "./ThemeToggle";
+import { DeployLogo } from "./Icons";
 import { Menu } from "lucide-react";
 
 export function PageShell({
@@ -39,6 +40,11 @@ export function PageShell({
             >
               <Menu className="w-5 h-5" />
             </button>
+
+            {/* Mobile Brand Logo (< 1024px) */}
+            <div className="lg:hidden flex items-center shrink-0 mr-1">
+              <DeployLogo size={28} />
+            </div>
 
             <div className="min-w-0">
               <h1 className="text-[17px] font-bold text-slate-900 dark:text-white tracking-tight truncate font-sans">
