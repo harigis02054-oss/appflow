@@ -102,11 +102,15 @@ export async function POST(req: Request) {
       const errWithStdout = uploadErr as { stdout?: string; stderr?: string };
       const rawOutput = (errWithStdout?.stdout || "") + "\n" + (errWithStdout?.stderr || "");
       try {
-        const jsonMatch = rawOutput.match(/\{[\s\S]*"product-errors"[\s\S]*\}/);
-        if (jsonMatch) {
-          const parsed = JSON.parse(jsonMatch[0]);
-          if (parsed["product-errors"] && parsed["product-errors"][0]?.message) {
-            errMsg = parsed["product-errors"][0].message;
+        if (rawOutput.includes("Cannot determine the Apple ID from Bundle ID")) {
+          errMsg = "App record not found in App Store Connect. Apple requires creating the app entry once at appstoreconnect.apple.com/apps before TestFlight uploads can be accepted.";
+        } else {
+          const jsonMatch = rawOutput.match(/\{[\s\S]*"product-errors"[\s\S]*\}/);
+          if (jsonMatch) {
+            const parsed = JSON.parse(jsonMatch[0]);
+            if (parsed["product-errors"] && parsed["product-errors"][0]?.message) {
+              errMsg = parsed["product-errors"][0].message;
+            }
           }
         }
       } catch {

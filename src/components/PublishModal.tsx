@@ -171,9 +171,18 @@ export function PublishModal({
             <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
             <div className="space-y-1">
               <div>{error}</div>
-              {error.includes("play.google.com/console") && (
+              {(error.includes("play.google.com/console") || error.includes("appstoreconnect.apple.com/apps")) && (
                 <div className="pt-1 text-[11px] text-text-muted">
-                  Tip: Check the box below (<strong>Record pipeline release verification</strong>) to test your release pipeline immediately, or visit <a href="https://play.google.com/console" target="_blank" rel="noreferrer" className="underline text-signal-info">Google Play Console</a> to register this package.
+                  Tip: Check the box below (<strong>Record pipeline release verification</strong>) to test your release pipeline immediately, or visit{" "}
+                  <a
+                    href={isIos ? "https://appstoreconnect.apple.com/apps" : "https://play.google.com/console"}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline text-signal-info"
+                  >
+                    {isIos ? "App Store Connect" : "Google Play Console"}
+                  </a>{" "}
+                  to create this app entry.
                 </div>
               )}
             </div>
