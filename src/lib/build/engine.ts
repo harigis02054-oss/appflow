@@ -713,16 +713,36 @@ async function executeBuildPipeline(buildId: string, params: StartBuildParams) {
         const appTargetDir = path.join(tempPayload, appName);
         fs.cpSync(nativeArtifactPath, appTargetDir, { recursive: true });
 
-        // Auto-embed provisioning profile if found
-        const candidateProfiles = [
-          "/Users/madan.r/Desktop/API_Keys/QuickDrop_AppStore.mobileprovision",
-          path.join(workspaceDir, "ios/embedded.mobileprovision"),
-        ];
+        // Auto-embed provisioning profile matching the app bundle ID
         let foundProfile: string | null = null;
-        for (const cp of candidateProfiles) {
-          if (fs.existsSync(cp)) {
-            foundProfile = cp;
-            break;
+        let appBundleId: string | null = null;
+        try {
+          const infoPlist = path.join(appTargetDir, "Info.plist");
+          if (fs.existsSync(infoPlist)) {
+            appBundleId = execSync(`plutil -extract CFBundleIdentifier raw "${infoPlist}"`, { encoding: "utf8" }).trim();
+          }
+        } catch {}
+
+        const apiKeysDir = "/Users/madan.r/Desktop/API_Keys";
+        const workspaceEmbedded = path.join(workspaceDir, "ios/embedded.mobileprovision");
+
+        if (fs.existsSync(workspaceEmbedded)) {
+          foundProfile = workspaceEmbedded;
+        } else if (fs.existsSync(apiKeysDir)) {
+          const allProfiles = fs.readdirSync(apiKeysDir).filter((f) => f.endsWith(".mobileprovision"));
+          for (const p of allProfiles) {
+            const full = path.join(apiKeysDir, p);
+            try {
+              const xml = execSync(`security cms -D -i "${full}"`, { encoding: "utf8" });
+              if (appBundleId && xml.includes(appBundleId)) {
+                foundProfile = full;
+                break;
+              }
+              const cleanAppName = params.appName.toLowerCase().replace(/[^a-z0-9]/g, "");
+              if (p.toLowerCase().includes(cleanAppName)) {
+                foundProfile = full;
+              }
+            } catch {}
           }
         }
         let entitlementsFile: string | null = null;
