@@ -4,6 +4,15 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "AppFlow — Release Platform",
   description: "Automated mobile application lifecycle & release platform",
+  icons: {
+    icon: [
+      { url: "/appflow-icon.png", sizes: "256x256", type: "image/png" },
+      { url: "/icon.png", sizes: "32x32", type: "image/png" },
+    ],
+    apple: [
+      { url: "/apple-icon.png", sizes: "180x180", type: "image/png" },
+    ],
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

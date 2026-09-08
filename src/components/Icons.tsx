@@ -45,34 +45,17 @@ export function SupabaseIcon({ size = 18, className = "" }: { size?: number; cla
 
 export function DeployLogo({ size = 32 }: { size?: number }) {
   return (
-    <div className="inline-flex items-center gap-2.5">
-      <div
-        style={{
-          width: `${size}px`,
-          height: `${size}px`,
-          borderRadius: "9px",
-          background: "linear-gradient(135deg, #00C853 0%, #4285F4 50%, #0071E3 100%)",
-          boxShadow: "0 3px 12px rgba(66, 133, 244, 0.35)",
-        }}
-        className="flex items-center justify-center shrink-0"
-      >
-        <svg
-          width={size * 0.58}
-          height={size * 0.58}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="#ffffff"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.71.19-1.81-.47-2.47l-2.06-2.06c-.66-.66-1.76-1.18-2.47-.47z" />
-          <path d="M12 15l-3-3 7.5-7.5c1.47-1.47 3.53-1 4.5.5s.5 3.03-.97 4.5L12 15z" />
-          <path d="M9 18l3 3" />
-          <circle cx="16" cy="8" r="1" fill="#ffffff" />
-        </svg>
-      </div>
-      <span className="text-[15px] font-extrabold tracking-tight text-slate-900 dark:text-white leading-none font-sans">
+    <div className="inline-flex items-center gap-2.5 select-none">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/appflow-icon.png"
+        alt="AppFlow"
+        width={size}
+        height={size}
+        style={{ width: `${size}px`, height: `${size}px` }}
+        className="rounded-[8px] shrink-0 object-contain shadow-sm drop-shadow-sm"
+      />
+      <span className="text-[17px] font-black tracking-tight text-slate-900 dark:text-white leading-none font-sans">
         App<span className="text-gradient-brand">Flow</span>
       </span>
     </div>

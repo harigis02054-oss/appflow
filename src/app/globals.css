@@ -317,3 +317,15 @@ h1, h2, h3, h4, h5, h6 {
 .animate-scale-in {
   animation: scaleIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+/* Suppress Vercel Toolbar & Overlays */
+vercel-live-feedback,
+#__vercel-toolbar,
+.vercel-toolbar,
+[data-vercel-toolbar],
+[data-vercel-edit-info] {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
