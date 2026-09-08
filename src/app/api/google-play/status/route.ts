@@ -3,8 +3,10 @@ import {
   isGooglePlayConfigured,
   verifyGooglePlayAuth,
 } from "@/lib/google-play/client";
+import { syncEnvFromRequest } from "@/lib/credentials/manager";
 
-export async function GET() {
+export async function GET(req: Request) {
+  syncEnvFromRequest(req);
   const configured = isGooglePlayConfigured();
   if (!configured) {
     return NextResponse.json({

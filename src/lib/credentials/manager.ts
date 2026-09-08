@@ -54,6 +54,38 @@ export interface CredentialStatusResponse {
   };
 }
 
+export const VAULT_COOKIE_NAME = "appflow_vault";
+
+export function parseVaultCookie(cookieHeader?: string | null): Record<string, string> {
+  if (!cookieHeader) return {};
+  try {
+    const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${VAULT_COOKIE_NAME}=([^;]*)`));
+    if (!match) return {};
+    const raw = decodeURIComponent(match[1]);
+    const parsed = JSON.parse(raw);
+    return typeof parsed === "object" && parsed !== null ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function syncEnvFromVault(vault: Record<string, string>): void {
+  for (const [key, val] of Object.entries(vault)) {
+    if (val && typeof val === "string") {
+      process.env[key] = val;
+    }
+  }
+}
+
+export function syncEnvFromRequest(req?: Request): Record<string, string> {
+  syncEnvFromDisk();
+  if (!req) return {};
+  const cookieHeader = req.headers.get("cookie");
+  const vault = parseVaultCookie(cookieHeader);
+  syncEnvFromVault(vault);
+  return vault;
+}
+
 /**
  * Returns currently configured integration status with masked secrets.
  * NEVER returns raw tokens or private keys to the client.
@@ -104,8 +136,12 @@ export function syncEnvFromDisk(): void {
  * Returns currently configured integration status with masked secrets.
  * NEVER returns raw tokens or private keys to the client.
  */
-export function getMaskedCredentialsStatus(): CredentialStatusResponse {
-  syncEnvFromDisk();
+export function getMaskedCredentialsStatus(req?: Request): CredentialStatusResponse {
+  if (req) {
+    syncEnvFromRequest(req);
+  } else {
+    syncEnvFromDisk();
+  }
 
   const ghToken = process.env.GITHUB_TOKEN;
   const sa = getServiceAccount();

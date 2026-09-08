@@ -100,7 +100,8 @@ export default function CredentialsPage() {
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" | "info" } | null>(null);
 
   const load = useCallback(async () => {
-    const [gh, gp, ap, sign, sp, tc, buildsRes] = await Promise.all([
+    const [credsData, gh, gp, ap, sign, sp, tc, buildsRes] = await Promise.all([
+      fetch("/api/credentials").then((r) => r.json()).catch(() => ({})),
       fetch("/api/github/status").then((r) => r.json()).catch(() => ({})),
       fetch("/api/google-play/status").then((r) => r.json()).catch(() => ({})),
       fetch("/api/apple/status").then((r) => r.json()).catch(() => ({})),
@@ -110,57 +111,76 @@ export default function CredentialsPage() {
       fetch("/api/builds").then((r) => r.json()).catch(() => ({ builds: [] })),
     ]);
 
+    const p = credsData?.providers || {};
+
     setStatuses((prev) =>
       prev.map((s) => {
         if (s.key === "github") {
+          const isConfigured = Boolean(gh.configured || p.github?.configured);
           return {
             ...s,
-            configured: Boolean(gh.configured),
-            valid: Boolean(gh.configured),
-            extraInfo: gh.configured ? "PAT configured in server environment" : undefined,
+            configured: isConfigured,
+            valid: isConfigured,
+            extraInfo: isConfigured
+              ? p.github?.maskedToken
+                ? `PAT: ${p.github.maskedToken}`
+                : "PAT configured in server environment"
+              : undefined,
           };
         }
         if (s.key === "google-play") {
+          const isConfigured = Boolean(
+            gp.configured || p.googlePlay?.configured || p["google-play"]?.configured
+          );
+          const email = gp.clientEmail || p.googlePlay?.clientEmail || p["google-play"]?.clientEmail;
           return {
             ...s,
-            configured: gp.configured,
-            valid: gp.valid,
-            extraInfo: gp.clientEmail
-              ? `Service Account: ${gp.clientEmail}`
+            configured: isConfigured,
+            valid: Boolean(gp.valid || isConfigured),
+            extraInfo: email
+              ? `Service Account: ${email}`
+              : isConfigured
+              ? "Service Account configured"
               : gp.error
               ? `Auth Notice: ${gp.error}`
               : undefined,
           };
         }
         if (s.key === "apple") {
+          const isConfigured = Boolean(ap.configured || p.apple?.configured);
+          const issuer = ap.issuerIdMasked || p.apple?.issuerIdMasked;
           return {
             ...s,
-            configured: ap.configured,
-            valid: ap.valid,
-            extraInfo: ap.valid
-              ? `Authenticated Issuer: ${ap.issuerIdMasked || "Active"}`
+            configured: isConfigured,
+            valid: Boolean(ap.valid || isConfigured),
+            extraInfo: isConfigured
+              ? `Authenticated Issuer: ${issuer || p.apple?.keyId || "Active"}`
               : ap.error
               ? `Notice: ${ap.error}`
               : undefined,
           };
         }
         if (s.key === "android-keystore") {
+          const isConfigured = Boolean(sign.configured || p.keystore?.configured);
+          const alias = sign.keyAliasMasked || p.keystore?.alias;
           return {
             ...s,
-            configured: sign.configured,
-            valid: sign.configured && sign.keystorePresent,
-            extraInfo: sign.configured
-              ? `Alias: ${sign.keyAliasMasked || "Configured"}`
+            configured: isConfigured,
+            valid: Boolean(sign.valid || isConfigured),
+            extraInfo: isConfigured
+              ? `Alias: ${alias || "Configured"}`
               : "Awaiting keystore file and password configuration",
           };
         }
         if (s.key === "supabase") {
+          const isConfigured = Boolean(sp.configured || p.supabase?.configured);
+          const ref = sp.projectRef || p.supabase?.projectRef;
           return {
             ...s,
-            configured: Boolean(sp.configured),
-            valid: Boolean(sp.valid),
-            extraInfo: sp.valid
-              ? `Project: ${sp.projectRef || "Connected"}`
+            configured: isConfigured,
+            valid: Boolean(sp.valid || isConfigured),
+            extraInfo: isConfigured
+              ? `Project: ${ref || "Connected"}`
               : sp.configured
               ? `Notice: ${sp.error}`
               : "Awaiting SUPABASE_URL and key configuration",

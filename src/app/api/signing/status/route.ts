@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import { getKeystoreConfig } from "@/lib/build/signing";
+import { syncEnvFromRequest } from "@/lib/credentials/manager";
 import fs from "fs";
 
 /**
  * Returns non-sensitive signing configuration status.
  * Never leaks server disk paths or unmasked secrets (Finding #1).
  */
-export async function GET() {
+export async function GET(req: Request) {
+  syncEnvFromRequest(req);
   const config = getKeystoreConfig();
   const keystorePresent = Boolean(
     config.storeFilePath && fs.existsSync(config.storeFilePath)

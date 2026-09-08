@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { syncEnvFromDisk } from "@/lib/credentials/manager";
+import { syncEnvFromRequest } from "@/lib/credentials/manager";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  syncEnvFromDisk();
+export async function GET(req: Request) {
+  syncEnvFromRequest(req);
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key =
     process.env.SUPABASE_SERVICE_ROLE_KEY ||

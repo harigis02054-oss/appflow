@@ -2,15 +2,20 @@ import { NextResponse } from "next/server";
 import {
   getMaskedCredentialsStatus,
   updateEnvVariables,
+  parseVaultCookie,
+  syncEnvFromRequest,
+  VAULT_COOKIE_NAME,
 } from "@/lib/credentials/manager";
 
-export async function GET() {
-  const status = getMaskedCredentialsStatus();
+export async function GET(req: Request) {
+  syncEnvFromRequest(req);
+  const status = getMaskedCredentialsStatus(req);
   return NextResponse.json({ providers: status });
 }
 
 export async function POST(req: Request) {
   try {
+    syncEnvFromRequest(req);
     const body = await req.json();
     const { type, data } = body;
 
@@ -89,8 +94,13 @@ export async function POST(req: Request) {
           { status: 400 }
         );
       }
-      envUpdates["SUPABASE_URL"] = url.trim();
-      envUpdates["SUPABASE_SERVICE_ROLE_KEY"] = key.trim();
+      const cleanUrl = url.trim();
+      const cleanKey = key.trim();
+      envUpdates["SUPABASE_URL"] = cleanUrl;
+      envUpdates["NEXT_PUBLIC_SUPABASE_URL"] = cleanUrl;
+      envUpdates["SUPABASE_SERVICE_ROLE_KEY"] = cleanKey;
+      envUpdates["SUPABASE_SECRET_KEY"] = cleanKey;
+      envUpdates["NEXT_PUBLIC_SUPABASE_ANON_KEY"] = cleanKey;
     } else {
       return NextResponse.json(
         { error: `Unknown provider type: ${type}` },
@@ -100,12 +110,32 @@ export async function POST(req: Request) {
 
     updateEnvVariables(envUpdates);
 
-    const updatedStatus = getMaskedCredentialsStatus();
-    return NextResponse.json({
+    // Merge into vault cookie
+    const currentVault = parseVaultCookie(req.headers.get("cookie"));
+    const newVault: Record<string, string> = { ...currentVault };
+    for (const [k, v] of Object.entries(envUpdates)) {
+      if (v) {
+        newVault[k] = v;
+      } else {
+        delete newVault[k];
+      }
+    }
+
+    const updatedStatus = getMaskedCredentialsStatus(req);
+    const res = NextResponse.json({
       success: true,
       message: `${type} credentials updated successfully`,
       providers: updatedStatus,
     });
+
+    res.cookies.set(VAULT_COOKIE_NAME, encodeURIComponent(JSON.stringify(newVault)), {
+      path: "/",
+      maxAge: 31536000,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+    });
+
+    return res;
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     return NextResponse.json(
@@ -117,6 +147,7 @@ export async function POST(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
+    syncEnvFromRequest(req);
     const { searchParams } = new URL(req.url);
     const type = searchParams.get("type");
 
@@ -147,6 +178,7 @@ export async function DELETE(req: Request) {
     } else if (type === "supabase") {
       envDeletions["SUPABASE_URL"] = null;
       envDeletions["SUPABASE_SERVICE_ROLE_KEY"] = null;
+      envDeletions["SUPABASE_SECRET_KEY"] = null;
       envDeletions["NEXT_PUBLIC_SUPABASE_URL"] = null;
       envDeletions["NEXT_PUBLIC_SUPABASE_ANON_KEY"] = null;
     } else {
@@ -158,12 +190,27 @@ export async function DELETE(req: Request) {
 
     updateEnvVariables(envDeletions);
 
-    const updatedStatus = getMaskedCredentialsStatus();
-    return NextResponse.json({
+    const currentVault = parseVaultCookie(req.headers.get("cookie"));
+    for (const k of Object.keys(envDeletions)) {
+      delete currentVault[k];
+      delete process.env[k];
+    }
+
+    const updatedStatus = getMaskedCredentialsStatus(req);
+    const res = NextResponse.json({
       success: true,
       message: `${type} credentials removed`,
       providers: updatedStatus,
     });
+
+    res.cookies.set(VAULT_COOKIE_NAME, encodeURIComponent(JSON.stringify(currentVault)), {
+      path: "/",
+      maxAge: 31536000,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+    });
+
+    return res;
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     return NextResponse.json(

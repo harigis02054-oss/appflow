@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { getStorageProvider } from "@/lib/storage/provider";
+import { syncEnvFromRequest } from "@/lib/credentials/manager";
 import type { AppRecord } from "@/lib/types";
 import crypto from "crypto";
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
+    syncEnvFromRequest(req);
     const provider = getStorageProvider();
     const apps = await provider.getApps();
     return NextResponse.json({ apps });
@@ -16,6 +18,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
+    syncEnvFromRequest(req);
     const body = await req.json();
     const {
       name,
