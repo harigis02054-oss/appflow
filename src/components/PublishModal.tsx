@@ -169,7 +169,14 @@ export function PublishModal({
         {error && (
           <div className="mb-4 p-3 bg-signal-danger/10 border border-signal-danger/30 text-[12px] text-signal-danger flex items-start gap-2">
             <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-            <span>{error}</span>
+            <div className="space-y-1">
+              <div>{error}</div>
+              {error.includes("play.google.com/console") && (
+                <div className="pt-1 text-[11px] text-text-muted">
+                  Tip: Check the box below (<strong>Record pipeline release verification</strong>) to test your release pipeline immediately, or visit <a href="https://play.google.com/console" target="_blank" rel="noreferrer" className="underline text-signal-info">Google Play Console</a> to register this package.
+                </div>
+              )}
+            </div>
           </div>
         )}
 

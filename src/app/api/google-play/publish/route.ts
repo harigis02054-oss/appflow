@@ -171,8 +171,12 @@ export async function POST(req: Request) {
       });
 
       if (publishErr instanceof GooglePlayError) {
+        let userMessage = publishErr.message;
+        if (publishErr.message.includes("Package not found") || publishErr.status === 404) {
+          userMessage = `Package '${packageName}' is not yet created in your Google Play Console. Google requires creating the app once at play.google.com/console before automated API uploads can be accepted.`;
+        }
         return NextResponse.json(
-          { error: publishErr.message, details: publishErr.details },
+          { error: userMessage, rawError: publishErr.message, details: publishErr.details },
           { status: publishErr.status || 500 }
         );
       }
