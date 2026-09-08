@@ -384,7 +384,7 @@ export default function AppDetailPage({
   if (app === null) {
     return (
       <PageShell title="Loading…">
-        <div className="text-text-muted text-[13px]">Loading application…</div>
+        <div className="text-slate-500 dark:text-slate-400 text-[13px] font-medium">Loading application…</div>
       </PageShell>
     );
   }
@@ -447,7 +447,6 @@ export default function AppDetailPage({
           <Button
             variant="primary"
             onClick={() => setIsReleaseModalOpen(true)}
-            className="bg-cyan-600 hover:bg-cyan-500 text-white"
           >
             <Layers className="w-3.5 h-3.5 mr-1.5 inline" />
             Start Release Pipeline
@@ -458,47 +457,48 @@ export default function AppDetailPage({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
           {/* Release Readiness */}
-          <section className="border border-border bg-panel p-4">
-            <h2 className="text-[13px] font-medium text-text-muted uppercase tracking-wide mb-3">
-              Release readiness
+          <section className="light-card p-6">
+            <h2 className="text-[13px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-4 font-sans">
+              Release Readiness & Architecture
             </h2>
             {app.analysis ? (
-              <div className="space-y-3">
+              <div className="space-y-3.5">
                 {app.analysis.hasAndroid && (
                   <ReadinessBar
-                    label="Android"
+                    label="Android Readiness"
                     pct={app.analysis.androidReadinessPct}
                   />
                 )}
                 {app.analysis.hasIOS && (
-                  <ReadinessBar label="iOS" pct={app.analysis.iosReadinessPct} />
+                  <ReadinessBar label="iOS Readiness" pct={app.analysis.iosReadinessPct} />
                 )}
-                <p className="text-[11px] text-text-faint pt-1">
-                  Framework: <span className="mono">{app.analysis.framework}</span>
+                <p className="text-[11.5px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-[#222734]">
+                  Framework: <span className="mono font-semibold text-slate-800 dark:text-slate-200">{app.analysis.framework}</span>
                   {" · "}
                   Last analyzed{" "}
                   {new Date(app.analysis.analyzedAt).toLocaleString()}
                 </p>
               </div>
             ) : (
-              <p className="text-[13px] text-text-faint">No analysis yet.</p>
+              <p className="text-[13px] text-slate-500 dark:text-slate-400">No analysis yet.</p>
             )}
           </section>
 
           {/* Builds Pipeline List */}
-          <section className="border border-border bg-panel p-4">
-            <div className="flex items-center justify-between mb-3">
+          <section className="light-card p-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
               <div>
-                <h2 className="text-[13px] font-medium text-text uppercase tracking-wide">
+                <h2 className="text-[14px] font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wider font-sans">
                   Build Engine Pipelines
                 </h2>
-                <p className="text-[11px] text-text-muted mt-0.5">
+                <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-0.5">
                   Real-time Git checkout, compilation, bundle generation, and live streaming console.
                 </p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex items-center gap-2">
                 <Button
                   variant="primary"
+                  size="sm"
                   onClick={() => {
                     setBuildModalPlatform("android");
                     setIsBuildModalOpen(true);
@@ -509,6 +509,7 @@ export default function AppDetailPage({
                 </Button>
                 <Button
                   variant="secondary"
+                  size="sm"
                   onClick={() => {
                     setBuildModalPlatform("ios");
                     setIsBuildModalOpen(true);
@@ -521,41 +522,41 @@ export default function AppDetailPage({
             </div>
 
             {builds.length === 0 ? (
-              <p className="text-[13px] text-text-faint py-4 text-center">
-                No builds yet. Click &quot;Run Android build&quot; to start your first pipeline run.
+              <p className="text-[13px] text-slate-500 dark:text-slate-400 py-8 text-center">
+                No builds yet. Click &quot;Run Android&quot; or &quot;Run iOS&quot; to start your first pipeline run.
               </p>
             ) : (
-              <div className="divide-y divide-border -mx-4">
+              <div className="divide-y divide-slate-100 dark:divide-[#222734] -mx-6 mt-4">
                 {builds.map((b) => (
                   <div
                     key={b.id}
-                    className="flex items-center justify-between px-4 py-3 text-[13px] hover:bg-panel-raised/50 transition-colors"
+                    className="flex items-center justify-between px-6 py-3.5 text-[13px] hover:bg-slate-50/80 dark:hover:bg-[#181c26]/60 transition-colors"
                   >
                     <div
-                      className="flex items-center gap-3 cursor-pointer group"
+                      className="flex items-center gap-3 cursor-pointer group min-w-0 pr-3"
                       onClick={() => setConsoleBuildId(b.id)}
                     >
-                      <span className="mono text-text-faint uppercase text-[11px] w-16">
+                      <span className="mono font-bold text-slate-400 dark:text-slate-500 uppercase text-[11px] w-14 shrink-0">
                         {b.platform}
                       </span>
-                      <div>
-                        <div className="mono text-text font-medium group-hover:text-signal-info flex items-center gap-2">
+                      <div className="min-w-0">
+                        <div className="mono font-bold text-slate-900 dark:text-slate-100 group-hover:text-[#0071E3] flex items-center gap-2 transition-colors">
                           <span>v{b.version} ({b.buildNumber})</span>
-                          <Terminal className="w-3.5 h-3.5 text-zinc-500 opacity-0 group-hover:opacity-100 transition-opacity" />
+                          <Terminal className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                         </div>
-                        <div className="text-[11px] text-text-muted flex items-center gap-2 mt-0.5">
+                        <div className="text-[11.5px] text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-0.5 flex-wrap">
                           <span>ID: {b.id.slice(0, 16)}</span>
                           {b.commitSha && (
-                            <span className="mono text-cyan-400/90">· {b.commitSha}</span>
+                            <span className="mono text-blue-600 dark:text-blue-400">· {b.commitSha}</span>
                           )}
                           {b.durationMs && (
                             <span>· {(b.durationMs / 1000).toFixed(1)}s</span>
                           )}
                           {b.isDemoArtifact && (
-                            <span className="text-amber-400 font-sans italic">· (demo mode)</span>
+                            <span className="text-amber-600 dark:text-amber-400 font-sans italic">· (demo mode)</span>
                           )}
                           {b.googlePlayPublishStatus === "success" && (
-                            <span className="text-signal-success font-medium flex items-center gap-1">
+                            <span className="text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
                               · <ShieldCheck className="w-3 h-3" /> Published ({b.googlePlayPublishedTrack || (b.platform === "ios" ? "testflight" : "internal")})
                             </span>
                           )}
@@ -563,7 +564,7 @@ export default function AppDetailPage({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2.5 shrink-0">
                       <BuildStatusBadge status={b.status} />
 
                       {/* Download Artifact Button */}
@@ -571,21 +572,21 @@ export default function AppDetailPage({
                         <a
                           href={`/api/builds/${b.id}/artifact`}
                           download
-                          className="p-1.5 text-zinc-400 hover:text-cyan-400 border border-border hover:border-cyan-500/50 transition-colors"
+                          className="p-1.5 text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 border border-slate-200 dark:border-[#262c3b] hover:border-blue-400 rounded-lg transition-colors"
                           title="Download bundle package"
                         >
                           <Download className="w-3.5 h-3.5" />
                         </a>
                       )}
 
-                      {/* Publish Button (Android Google Play or iOS TestFlight) */}
+                      {/* Publish Button */}
                       {b.status === "success" && (
                         <button
                           onClick={() => setPublishBuildId(b.id)}
-                          className={`px-2.5 py-1 text-[11px] font-medium border transition-colors flex items-center gap-1 ${
+                          className={`px-2.5 py-1 text-[11.5px] font-bold rounded-lg border transition-all flex items-center gap-1 cursor-pointer ${
                             b.platform === "ios"
-                              ? "bg-blue-500/10 text-blue-400 border-blue-500/30 hover:bg-blue-500/20"
-                              : "bg-signal-info/10 text-signal-info border-signal-info/30 hover:bg-signal-info/20"
+                              ? "bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-500/30 hover:bg-blue-100"
+                              : "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100"
                           }`}
                         >
                           <ExternalLink className="w-3 h-3" />
@@ -596,7 +597,7 @@ export default function AppDetailPage({
                       {/* View Console Button */}
                       <button
                         onClick={() => setConsoleBuildId(b.id)}
-                        className="p-1.5 text-zinc-400 hover:text-white border border-border hover:border-zinc-500 transition-colors"
+                        className="p-1.5 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 border border-slate-200 dark:border-[#262c3b] hover:border-slate-400 rounded-lg transition-colors cursor-pointer"
                         title="View Build Console Logs"
                       >
                         <Terminal className="w-3.5 h-3.5" />
@@ -612,32 +613,34 @@ export default function AppDetailPage({
         {/* Sidebar Info */}
         <div className="space-y-6">
           {/* Identifiers */}
-          <section className="border border-border bg-panel p-4">
-            <h2 className="text-[13px] font-medium text-text-muted uppercase tracking-wide mb-3">
+          <section className="light-card p-6">
+            <h2 className="text-[13px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-4 font-sans">
               Identifiers
             </h2>
-            <dl className="space-y-2 text-[12px]">
-              <div className="flex justify-between">
-                <dt className="text-text-faint">Version</dt>
-                <dd className="mono text-text">{app.version}</dd>
+            <dl className="space-y-2.5 text-[12.5px]">
+              <div className="flex justify-between pb-1.5 border-b border-slate-100 dark:border-[#222734]">
+                <dt className="text-slate-500 dark:text-slate-400">Version</dt>
+                <dd className="mono font-bold text-slate-900 dark:text-slate-100">{app.version}</dd>
               </div>
-              <div className="flex justify-between">
-                <dt className="text-text-faint">Android build #</dt>
-                <dd className="mono text-text">{app.androidBuildNumber}</dd>
+              <div className="flex justify-between pb-1.5 border-b border-slate-100 dark:border-[#222734]">
+                <dt className="text-slate-500 dark:text-slate-400">Android build #</dt>
+                <dd className="mono font-bold text-slate-900 dark:text-slate-100">{app.androidBuildNumber}</dd>
               </div>
-              <div className="flex justify-between">
-                <dt className="text-text-faint">Android package</dt>
-                <dd className="mono text-text">
+              <div className="flex justify-between pb-1.5 border-b border-slate-100 dark:border-[#222734]">
+                <dt className="text-slate-500 dark:text-slate-400">Android package</dt>
+                <dd className="mono text-slate-900 dark:text-slate-100 truncate max-w-[170px]">
                   {app.androidPackage ?? "com.example.app"}
                 </dd>
               </div>
-              <div className="flex justify-between">
-                <dt className="text-text-faint">iOS bundle ID</dt>
-                <dd className="mono text-text">{app.iosBundleId ?? "—"}</dd>
+              <div className="flex justify-between pb-1.5 border-b border-slate-100 dark:border-[#222734]">
+                <dt className="text-slate-500 dark:text-slate-400">iOS bundle ID</dt>
+                <dd className="mono text-slate-900 dark:text-slate-100 truncate max-w-[170px]">
+                  {app.iosBundleId ?? "—"}
+                </dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-text-faint">Default branch</dt>
-                <dd className="mono text-text">
+                <dt className="text-slate-500 dark:text-slate-400">Default branch</dt>
+                <dd className="mono font-bold text-slate-900 dark:text-slate-100">
                   {repo?.defaultBranch ?? "main"}
                 </dd>
               </div>
@@ -645,29 +648,29 @@ export default function AppDetailPage({
           </section>
 
           {/* Store Connections & Publishing */}
-          <section className="border border-border bg-panel p-4">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-[13px] font-medium text-text-muted uppercase tracking-wide">
-                Store connections
+          <section className="light-card p-6">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-[13px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider font-sans">
+                Store Connections
               </h2>
               <button
                 onClick={testGooglePlayConnection}
                 disabled={testingGooglePlay}
-                className="text-[11px] text-signal-info hover:underline flex items-center gap-1 disabled:opacity-50"
+                className="text-[11.5px] font-semibold text-[#0071E3] hover:underline flex items-center gap-1 disabled:opacity-50 cursor-pointer"
               >
                 <RefreshCw className={`w-3 h-3 ${testingGooglePlay ? "animate-spin" : ""}`} />
-                Test Play connection
+                Test Play API
               </button>
             </div>
 
-            <div className="space-y-3 text-[12px]">
-              <div className="flex items-center justify-between p-2 bg-panel-raised border border-border">
-                <span className="text-text font-medium">Google Play Developer API</span>
+            <div className="space-y-3 text-[12.5px]">
+              <div className="flex items-center justify-between p-3 bg-slate-50 dark:bg-[#141722] border border-slate-200 dark:border-[#222734] rounded-xl">
+                <span className="text-slate-800 dark:text-slate-200 font-bold">Google Play Developer API</span>
                 <span
                   className={
                     app.googlePlayConnection === "connected"
-                      ? "text-signal-success font-medium flex items-center gap-1"
-                      : "text-text-faint"
+                      ? "text-[#00C853] font-bold flex items-center gap-1 text-[12px]"
+                      : "text-slate-400 dark:text-slate-500 text-[12px]"
                   }
                 >
                   {app.googlePlayConnection === "connected" ? (
@@ -683,24 +686,24 @@ export default function AppDetailPage({
 
               {googlePlayTestResult && (
                 <div
-                  className={`p-2.5 text-[11px] border leading-normal ${
+                  className={`p-3 text-[11.5px] border rounded-xl leading-normal ${
                     googlePlayTestResult.success
-                      ? "bg-signal-success/10 border-signal-success/30 text-signal-success"
-                      : "bg-signal-danger/10 border-signal-danger/30 text-signal-danger"
+                      ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300"
+                      : "bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-400"
                   }`}
                 >
                   {googlePlayTestResult.message}
                 </div>
               )}
 
-              <div className="p-2 bg-panel-raised border border-border space-y-2">
+              <div className="p-3 bg-slate-50 dark:bg-[#141722] border border-slate-200 dark:border-[#222734] rounded-xl space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-text font-medium">App Store Connect</span>
+                  <span className="text-slate-800 dark:text-slate-200 font-bold">App Store Connect</span>
                   <span
                     className={
                       app.appStoreConnection === "connected"
-                        ? "text-signal-success font-medium flex items-center gap-1"
-                        : "text-text-faint"
+                        ? "text-[#00C853] font-bold flex items-center gap-1 text-[12px]"
+                        : "text-slate-400 dark:text-slate-500 text-[12px]"
                     }
                   >
                     {app.appStoreConnection === "connected" ? (
@@ -716,6 +719,7 @@ export default function AppDetailPage({
 
                 <Button
                   variant="secondary"
+                  size="sm"
                   onClick={testAppStoreConnection}
                   disabled={testingAppStore}
                   className="w-full text-[11px] h-7"
@@ -726,10 +730,10 @@ export default function AppDetailPage({
 
               {appStoreTestResult && (
                 <div
-                  className={`p-2.5 text-[11px] border leading-normal ${
+                  className={`p-3 text-[11.5px] border rounded-xl leading-normal ${
                     appStoreTestResult.success
-                      ? "bg-signal-success/10 border-signal-success/30 text-signal-success"
-                      : "bg-signal-danger/10 border-signal-danger/30 text-signal-danger"
+                      ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300"
+                      : "bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-400"
                   }`}
                 >
                   {appStoreTestResult.message}
@@ -737,7 +741,7 @@ export default function AppDetailPage({
               )}
             </div>
 
-            <p className="text-[11px] text-text-muted mt-3">
+            <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-3 leading-relaxed">
               Deployment pipeline connected to Google Play and Apple App Store Connect. Deploy successful builds directly to testing tracks.
             </p>
           </section>

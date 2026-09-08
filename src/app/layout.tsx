@@ -3,13 +3,22 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "AppFlow — Release Platform",
-  description: "Internal application lifecycle & release platform",
+  description: "Automated mobile application lifecycle & release platform",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="h-full antialiased">
-      <body className="min-h-full">{children}</body>
+    <html lang="en" className="h-full antialiased" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem('appflow-theme');var s=window.matchMedia('(prefers-color-scheme: dark)').matches;var isDark=(t==='dark'||(!t&&s));if(isDark){document.documentElement.classList.add('dark');document.documentElement.classList.remove('light');document.documentElement.style.colorScheme='dark';}else{document.documentElement.classList.add('light');document.documentElement.classList.remove('dark');document.documentElement.style.colorScheme='light';}}catch(e){}})();`,
+          }}
+        />
+      </head>
+      <body className="min-h-full bg-[var(--bg)] text-[var(--text)] transition-colors duration-150">
+        {children}
+      </body>
     </html>
   );
 }

@@ -100,38 +100,42 @@ export default function BuildsPage() {
           description="Start a build from an application page to see it appear here."
         />
       ) : (
-        <div className="border border-border bg-panel divide-y divide-border">
+        <div className="light-card divide-y divide-slate-100 dark:divide-[#222734] overflow-hidden">
           {builds.map((b) => (
             <div
               key={b.id}
-              className="flex items-center justify-between px-4 py-3 hover:bg-panel-raised/50 transition-colors"
+              className="flex items-center justify-between px-6 py-4 hover:bg-slate-50/80 dark:hover:bg-[#181c26]/60 transition-colors"
             >
-              <div className="flex items-center gap-3">
-                <span className="mono text-text-faint uppercase text-[11px] w-14">
+              <div className="flex items-center gap-3 min-w-0 pr-4">
+                <span className={`mono font-bold uppercase text-[11px] px-2 py-0.5 rounded-md shrink-0 ${
+                  b.platform === "ios"
+                    ? "bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800"
+                    : "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                }`}>
                   {b.platform}
                 </span>
-                <div>
+                <div className="min-w-0">
                   <Link
                     href={`/apps/${b.appId}`}
-                    className="text-[13px] text-text hover:text-signal-info font-medium"
+                    className="text-[13.5px] text-slate-900 dark:text-slate-100 hover:text-[#0071E3] font-bold font-sans transition-colors truncate block"
                   >
                     {appName(b.appId)}
                   </Link>
-                  <div className="text-[11px] text-text-faint mono flex items-center gap-2 mt-0.5">
-                    <span>v{b.version} ({b.buildNumber})</span>
+                  <div className="text-[11.5px] text-slate-500 dark:text-slate-400 mono flex items-center gap-2 mt-0.5 flex-wrap">
+                    <span className="font-semibold text-slate-700 dark:text-slate-300">v{b.version} ({b.buildNumber})</span>
                     <span>·</span>
                     <span>{b.id.slice(0, 16)}</span>
                     {b.commitSha && (
-                      <span className="text-cyan-400/90">· {b.commitSha}</span>
+                      <span className="text-blue-600 dark:text-blue-400">· {b.commitSha}</span>
                     )}
                     {b.durationMs && (
                       <span>· {(b.durationMs / 1000).toFixed(1)}s</span>
                     )}
                     {b.isDemoArtifact && (
-                      <span className="text-amber-400 font-sans italic">· (demo mode)</span>
+                      <span className="text-amber-600 dark:text-amber-400 font-sans italic">· (demo mode)</span>
                     )}
                     {b.googlePlayPublishStatus === "success" && (
-                      <span className="text-signal-success flex items-center gap-1 font-sans">
+                      <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-sans font-medium">
                         · <ShieldCheck className="w-3 h-3" /> Published ({b.googlePlayPublishedTrack || "internal"})
                       </span>
                     )}
@@ -139,7 +143,7 @@ export default function BuildsPage() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-4">
+              <div className="flex items-center gap-3 shrink-0">
                 <BuildStatusBadge status={b.status} />
 
                 {/* Download artifact */}
@@ -147,7 +151,7 @@ export default function BuildsPage() {
                   <a
                     href={`/api/builds/${b.id}/artifact`}
                     download
-                    className="p-1.5 text-zinc-400 hover:text-cyan-400 border border-border hover:border-cyan-500/50 transition-colors"
+                    className="p-2 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 border border-slate-200 dark:border-[#262c3b] bg-white dark:bg-[#141722] hover:border-blue-400 rounded-lg transition-colors"
                     title="Download bundle package"
                   >
                     <Download className="w-3.5 h-3.5" />
@@ -157,13 +161,13 @@ export default function BuildsPage() {
                 {/* Open Console */}
                 <button
                   onClick={() => setConsoleBuildId(b.id)}
-                  className="p-1.5 text-zinc-400 hover:text-white border border-border hover:border-zinc-500 transition-colors"
+                  className="p-2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 border border-slate-200 dark:border-[#262c3b] bg-white dark:bg-[#141722] hover:border-slate-400 rounded-lg transition-colors cursor-pointer"
                   title="View console logs"
                 >
                   <Terminal className="w-3.5 h-3.5" />
                 </button>
 
-                <span className="text-[11px] text-text-faint mono hidden sm:inline">
+                <span className="text-[11.5px] text-slate-400 dark:text-slate-500 mono hidden md:inline">
                   {new Date(b.startedAt).toLocaleString()}
                 </span>
               </div>

@@ -1,0 +1,408 @@
+import fs from "fs";
+import path from "path";
+import crypto from "crypto";
+import { getServiceAccount } from "../google-play/client";
+import { generateAppleJWT } from "../apple/client";
+
+const ENV_LOCAL_PATH = path.join(process.cwd(), ".env.local");
+
+export function maskString(val?: string, prefixLen = 4, suffixLen = 4): string {
+  if (!val) return "";
+  const trimmed = val.trim();
+  if (trimmed.length <= prefixLen + suffixLen) {
+    return "***";
+  }
+  return `${trimmed.slice(0, prefixLen)}...${trimmed.slice(-suffixLen)}`;
+}
+
+export interface CredentialStatusResponse {
+  github: {
+    configured: boolean;
+    maskedToken?: string;
+    account?: {
+      login?: string;
+      avatarUrl?: string;
+    };
+  };
+  googlePlay: {
+    configured: boolean;
+    clientEmail?: string;
+    projectId?: string;
+    hasKeyPath: boolean;
+  };
+  "google-play"?: {
+    configured: boolean;
+    clientEmail?: string;
+    projectId?: string;
+    hasKeyPath: boolean;
+  };
+  apple: {
+    configured: boolean;
+    issuerIdMasked?: string;
+    keyId?: string;
+    hasPrivateKey: boolean;
+  };
+  keystore: {
+    configured: boolean;
+    alias?: string;
+    pathPresent: boolean;
+  };
+}
+
+/**
+ * Returns currently configured integration status with masked secrets.
+ * NEVER returns raw tokens or private keys to the client.
+ */
+export function syncEnvFromDisk(): void {
+  try {
+    if (fs.existsSync(ENV_LOCAL_PATH)) {
+      const content = fs.readFileSync(ENV_LOCAL_PATH, "utf-8");
+      for (const line of content.split("\n")) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith("#") || !trimmed.includes("=")) continue;
+        const eqIdx = trimmed.indexOf("=");
+        const key = trimmed.slice(0, eqIdx).trim();
+        let val = trimmed.slice(eqIdx + 1).trim();
+        if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+          try {
+            val = JSON.parse(val);
+          } catch {
+            val = val.slice(1, -1);
+          }
+        }
+        if (val) {
+          process.env[key] = val;
+        }
+      }
+    }
+  } catch {}
+
+  // Auto-discover keys in adjacent API_Keys directory if paths are missing or broken
+  const defaultKeysDir = path.join(process.cwd(), "../API_Keys");
+  if (fs.existsSync(defaultKeysDir)) {
+    if (!process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH || !fs.existsSync(process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH)) {
+      const saPath = path.join(defaultKeysDir, "play-store-cicd-507904-1607efd3155d.json");
+      if (fs.existsSync(saPath)) process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH = saPath;
+    }
+    if (!process.env.ANDROID_KEYSTORE_PATH || !fs.existsSync(process.env.ANDROID_KEYSTORE_PATH)) {
+      const ksPath = path.join(defaultKeysDir, "upload-keystore.jks");
+      if (fs.existsSync(ksPath)) process.env.ANDROID_KEYSTORE_PATH = ksPath;
+    }
+    if (!process.env.APPLE_PRIVATE_KEY_PATH || !fs.existsSync(process.env.APPLE_PRIVATE_KEY_PATH)) {
+      const apPath = path.join(defaultKeysDir, "AuthKey_QUPSS33SW7.p8");
+      if (fs.existsSync(apPath)) process.env.APPLE_PRIVATE_KEY_PATH = apPath;
+    }
+  }
+}
+
+/**
+ * Returns currently configured integration status with masked secrets.
+ * NEVER returns raw tokens or private keys to the client.
+ */
+export function getMaskedCredentialsStatus(): CredentialStatusResponse {
+  syncEnvFromDisk();
+
+  const ghToken = process.env.GITHUB_TOKEN;
+  const sa = getServiceAccount();
+  const appleIssuer = process.env.APPLE_ISSUER_ID;
+  const appleKeyId = process.env.APPLE_KEY_ID;
+  const hasAppleKey = Boolean(
+    process.env.APPLE_PRIVATE_KEY ||
+      (process.env.APPLE_PRIVATE_KEY_PATH &&
+        fs.existsSync(process.env.APPLE_PRIVATE_KEY_PATH))
+  );
+  const keystorePath = process.env.ANDROID_KEYSTORE_PATH;
+  const keystorePass = process.env.ANDROID_KEYSTORE_PASSWORD;
+  const keyAlias = process.env.ANDROID_KEY_ALIAS;
+
+  const googlePlayStatus = {
+    configured: Boolean(sa),
+    clientEmail: sa?.client_email,
+    projectId: sa?.project_id,
+    hasKeyPath: Boolean(
+      process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH &&
+        fs.existsSync(process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH)
+    ),
+  };
+
+  return {
+    github: {
+      configured: Boolean(ghToken && ghToken.trim()),
+      maskedToken: ghToken ? maskString(ghToken, 8, 4) : undefined,
+    },
+    googlePlay: googlePlayStatus,
+    "google-play": googlePlayStatus,
+    apple: {
+      configured: Boolean(appleIssuer && appleKeyId && hasAppleKey),
+      issuerIdMasked: appleIssuer ? maskString(appleIssuer, 8, 4) : undefined,
+      keyId: appleKeyId,
+      hasPrivateKey: hasAppleKey,
+    },
+    keystore: {
+      configured: Boolean(keystorePath && keystorePass && keyAlias),
+      alias: keyAlias,
+      pathPresent: Boolean(keystorePath && fs.existsSync(keystorePath)),
+    },
+  };
+}
+
+/**
+ * Safely updates or deletes keys in .env.local and in process.env memory.
+ */
+export function updateEnvVariables(updates: Record<string, string | null>): void {
+  let content = "";
+  if (fs.existsSync(ENV_LOCAL_PATH)) {
+    content = fs.readFileSync(ENV_LOCAL_PATH, "utf-8");
+  }
+
+  const lines = content.split("\n");
+  const processedKeys = new Set<string>();
+
+  const newLines = lines.map((line) => {
+    const trimmed = line.trim();
+    if (trimmed.startsWith("#") || !trimmed.includes("=")) {
+      return line;
+    }
+
+    const eqIdx = line.indexOf("=");
+    const key = line.slice(0, eqIdx).trim();
+
+    if (key in updates) {
+      processedKeys.add(key);
+      const val = updates[key];
+      if (val === null) {
+        // Mark for deletion by returning null or empty comment
+        delete process.env[key];
+        return null;
+      }
+      process.env[key] = val;
+      // Handle values with newlines or spaces
+      const formattedVal = val.includes("\n") || val.includes(" ")
+        ? JSON.stringify(val)
+        : val;
+      return `${key}=${formattedVal}`;
+    }
+
+    return line;
+  }).filter((line): line is string => line !== null);
+
+  // Append any keys that weren't already in .env.local
+  for (const [key, val] of Object.entries(updates)) {
+    if (!processedKeys.has(key) && val !== null) {
+      process.env[key] = val;
+      const formattedVal = val.includes("\n") || val.includes(" ")
+        ? JSON.stringify(val)
+        : val;
+      newLines.push(`${key}=${formattedVal}`);
+    }
+  }
+
+  fs.writeFileSync(ENV_LOCAL_PATH, newLines.join("\n").trim() + "\n", {
+    mode: 0o600, // Secure read/write only for owner
+  });
+}
+
+/**
+ * Live test a Git / GitHub Personal Access Token.
+ */
+export async function testGitToken(token: string): Promise<{
+  valid: boolean;
+  login?: string;
+  name?: string;
+  avatarUrl?: string;
+  scopes?: string;
+  error?: string;
+}> {
+  if (!token || !token.trim()) {
+    return { valid: false, error: "Access token cannot be empty" };
+  }
+
+  try {
+    const res = await fetch("https://api.github.com/user", {
+      headers: {
+        Authorization: `Bearer ${token.trim()}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "AppFlow-CI-CD",
+      },
+      cache: "no-store",
+    });
+
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      return {
+        valid: false,
+        error:
+          errBody.message ||
+          `GitHub verification failed with HTTP ${res.status}: ${res.statusText}`,
+      };
+    }
+
+    const data = await res.json();
+    const scopes = res.headers.get("x-oauth-scopes") || "fine-grained";
+
+    return {
+      valid: true,
+      login: data.login,
+      name: data.name || data.login,
+      avatarUrl: data.avatar_url,
+      scopes,
+    };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return { valid: false, error: `Connection failed: ${msg}` };
+  }
+}
+
+/**
+ * Live test Google Play service account JSON key.
+ */
+export async function testGooglePlayJson(jsonStr: string): Promise<{
+  valid: boolean;
+  clientEmail?: string;
+  projectId?: string;
+  error?: string;
+}> {
+  let sa: {
+    client_email?: string;
+    private_key?: string;
+    project_id?: string;
+  };
+
+  try {
+    sa = JSON.parse(jsonStr.trim());
+  } catch {
+    return { valid: false, error: "Invalid JSON format. Please upload a valid service-account .json file." };
+  }
+
+  if (!sa.client_email || !sa.private_key || !sa.project_id) {
+    return {
+      valid: false,
+      error: "Service account JSON is missing required fields: client_email, private_key, or project_id.",
+    };
+  }
+
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    const header = Buffer.from(
+      JSON.stringify({ alg: "RS256", typ: "JWT" })
+    ).toString("base64url");
+
+    const payload = Buffer.from(
+      JSON.stringify({
+        iss: sa.client_email,
+        scope: "https://www.googleapis.com/auth/androidpublisher",
+        aud: "https://oauth2.googleapis.com/token",
+        iat: now,
+        exp: now + 3600,
+      })
+    ).toString("base64url");
+
+    const sign = crypto.createSign("RSA-SHA256");
+    sign.update(`${header}.${payload}`);
+    const signature = sign.sign(sa.private_key, "base64url");
+    const jwt = `${header}.${payload}.${signature}`;
+
+    const res = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion: jwt,
+      }),
+    });
+
+    const data = await res.json();
+    if (!res.ok || !data.access_token) {
+      return {
+        valid: false,
+        clientEmail: sa.client_email,
+        projectId: sa.project_id,
+        error: data.error_description || data.error || `HTTP ${res.status}: OAuth exchange failed`,
+      };
+    }
+
+    return {
+      valid: true,
+      clientEmail: sa.client_email,
+      projectId: sa.project_id,
+    };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return {
+      valid: false,
+      clientEmail: sa.client_email,
+      projectId: sa.project_id,
+      error: `Authentication failed: ${msg}`,
+    };
+  }
+}
+
+/**
+ * Live test Apple App Store Connect credentials.
+ */
+export async function testAppleCredentials(params: {
+  issuerId: string;
+  keyId: string;
+  privateKey: string;
+}): Promise<{
+  valid: boolean;
+  issuerIdMasked?: string;
+  error?: string;
+}> {
+  const { issuerId, keyId, privateKey } = params;
+
+  if (!issuerId || !keyId || !privateKey) {
+    return { valid: false, error: "Issuer ID, Key ID, and Private Key are all required." };
+  }
+
+  // Format private key if needed (restore newlines if user pasted single-line with \n)
+  let formattedKey = privateKey.trim();
+  if (!formattedKey.includes("\n") && formattedKey.includes("\\n")) {
+    formattedKey = formattedKey.replace(/\\n/g, "\n");
+  }
+
+  try {
+    const token = generateAppleJWT({
+      issuerId: issuerId.trim(),
+      keyId: keyId.trim(),
+      privateKey: formattedKey,
+    });
+
+    const res = await fetch("https://api.appstoreconnect.apple.com/v1/apps?limit=1", {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!res.ok) {
+      const text = await res.text();
+      let errorMsg = `HTTP ${res.status}`;
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed.errors && parsed.errors[0]) {
+          errorMsg = parsed.errors[0].detail || parsed.errors[0].title || errorMsg;
+        }
+      } catch {
+        // fallback
+      }
+      return {
+        valid: false,
+        issuerIdMasked: maskString(issuerId),
+        error: `Apple API rejected credentials: ${errorMsg}`,
+      };
+    }
+
+    return {
+      valid: true,
+      issuerIdMasked: maskString(issuerId),
+    };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return {
+      valid: false,
+      issuerIdMasked: maskString(issuerId),
+      error: `Signing or connection failed: ${msg}`,
+    };
+  }
+}

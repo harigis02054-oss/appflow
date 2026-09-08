@@ -129,41 +129,39 @@ export default function TeamPage() {
       <div className="max-w-6xl mx-auto space-y-8">
         {/* Top Current User Banner */}
         {currentUser && (
-          <div className="rounded-2xl border border-zinc-800 bg-gradient-to-r from-zinc-900 via-zinc-900 to-indigo-950/40 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="light-card p-6 bg-gradient-to-r from-white via-white to-blue-50/50 dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-full bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400 font-bold text-lg">
+              <div className="w-12 h-12 rounded-full bg-[#0071E3]/10 dark:bg-blue-500/20 border border-[#0071E3]/20 dark:border-blue-500/30 flex items-center justify-center text-[#0071E3] dark:text-blue-400 font-bold text-lg shrink-0">
                 {currentUser.name.charAt(0)}
               </div>
               <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-base font-semibold text-white">{currentUser.name}</h2>
-                  <span className="text-[10px] px-2 py-0.5 rounded-full font-mono bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 uppercase font-semibold">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{currentUser.name}</h2>
+                  <span className="text-[11px] px-2.5 py-0.5 rounded-full font-mono bg-[#0071E3]/10 text-[#0071E3] dark:bg-blue-500/20 dark:text-blue-300 border border-[#0071E3]/20 dark:border-blue-500/30 uppercase font-semibold">
                     {formatRole(currentUser.role)}
                   </span>
-                  <span className="text-[11px] text-zinc-400 font-mono">(Current Session)</span>
+                  <span className="text-[11px] text-slate-400 dark:text-slate-500 font-mono">(Current Session)</span>
                 </div>
-                <p className="text-xs text-zinc-400 mt-0.5">{currentUser.email}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{currentUser.email}</p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 text-xs text-zinc-400 bg-zinc-950/60 px-3.5 py-2 rounded-xl border border-zinc-800/80">
-              <Shield className="w-4 h-4 text-emerald-400" />
+            <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-[#141722] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#222734] shrink-0">
+              <Shield className="w-4 h-4 text-[#00C853]" />
               <span>
-                Authorized to: <strong>{ROLE_PERMISSIONS[currentUser.role].length} platform actions</strong>
+                Authorized to: <strong className="text-slate-900 dark:text-slate-100">{ROLE_PERMISSIONS[currentUser.role].length} platform actions</strong>
               </span>
             </div>
           </div>
         )}
 
         {/* Invite Member Section */}
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-lg font-semibold text-white">Invite Team Member</h2>
-              <p className="text-xs text-zinc-400">
-                Assign roles with pre-configured access to builds, credentials, testing, and production approvals.
-              </p>
-            </div>
+        <div className="light-card p-6 space-y-4">
+          <div>
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Invite Team Member</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Assign roles with pre-configured access to builds, credentials, testing, and production approvals.
+            </p>
           </div>
 
           <form onSubmit={handleInvite} className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2">
@@ -173,7 +171,7 @@ export default function TeamPage() {
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               required
-              className="bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500"
+              className="bg-slate-50 dark:bg-[#141722] border border-slate-200 dark:border-[#262c3b] rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-[#0071E3]/20 focus:border-[#0071E3]"
             />
             <input
               type="email"
@@ -181,12 +179,12 @@ export default function TeamPage() {
               value={newEmail}
               onChange={(e) => setNewEmail(e.target.value)}
               required
-              className="bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500"
+              className="bg-slate-50 dark:bg-[#141722] border border-slate-200 dark:border-[#262c3b] rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-[#0071E3]/20 focus:border-[#0071E3]"
             />
             <select
               value={newRole}
               onChange={(e) => setNewRole(e.target.value as TeamRole)}
-              className="bg-zinc-950 border border-zinc-800 rounded-lg px-2.5 py-2 text-xs text-zinc-300 focus:outline-none focus:border-indigo-500 capitalize"
+              className="bg-slate-50 dark:bg-[#141722] border border-slate-200 dark:border-[#262c3b] rounded-xl px-2.5 py-2 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0071E3]/20 focus:border-[#0071E3] capitalize font-medium"
             >
               {ALL_ROLES.map((r) => (
                 <option key={r} value={r}>
@@ -201,32 +199,32 @@ export default function TeamPage() {
         </div>
 
         {/* Team Members List */}
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6 space-y-4">
-          <h2 className="text-lg font-semibold text-white">Active Team Members ({members.length})</h2>
+        <div className="light-card p-6 space-y-4">
+          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Active Team Members ({members.length})</h2>
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-zinc-800 text-zinc-400 font-mono">
-                  <th className="pb-3 font-medium">Member</th>
-                  <th className="pb-3 font-medium">Role</th>
-                  <th className="pb-3 font-medium">Status</th>
-                  <th className="pb-3 font-medium">Joined</th>
-                  <th className="pb-3 font-medium text-right">Actions</th>
+                <tr className="border-b border-slate-200 dark:border-[#222734] text-slate-400 dark:text-slate-500 font-mono">
+                  <th className="pb-3 font-semibold">Member</th>
+                  <th className="pb-3 font-semibold">Role</th>
+                  <th className="pb-3 font-semibold">Status</th>
+                  <th className="pb-3 font-semibold">Joined</th>
+                  <th className="pb-3 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-800/60">
+              <tbody className="divide-y divide-slate-100 dark:divide-[#222734]">
                 {members.map((m) => (
-                  <tr key={m.id} className="hover:bg-zinc-800/30 transition-colors">
+                  <tr key={m.id} className="hover:bg-slate-50/70 dark:hover:bg-[#181c26]/60 transition-colors">
                     <td className="py-3">
-                      <div className="font-medium text-white">{m.name}</div>
-                      <div className="text-[11px] text-zinc-400 font-mono">{m.email}</div>
+                      <div className="font-semibold text-slate-900 dark:text-slate-100">{m.name}</div>
+                      <div className="text-[11px] text-slate-400 dark:text-slate-500 font-mono">{m.email}</div>
                     </td>
                     <td className="py-3">
                       <select
                         value={m.role}
                         onChange={(e) => handleRoleChange(m.id, e.target.value as TeamRole)}
-                        className="bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-300 focus:outline-none focus:border-indigo-500 capitalize"
+                        className="bg-slate-50 dark:bg-[#141722] border border-slate-200 dark:border-[#262c3b] rounded-lg px-2 py-1 text-xs text-slate-800 dark:text-slate-200 font-medium focus:outline-none focus:border-[#0071E3] capitalize"
                       >
                         {ALL_ROLES.map((r) => (
                           <option key={r} value={r}>
@@ -236,18 +234,18 @@ export default function TeamPage() {
                       </select>
                     </td>
                     <td className="py-3">
-                      <span className="px-2 py-0.5 rounded-full text-[11px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 capitalize font-medium">
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 capitalize font-semibold">
                         {m.status}
                       </span>
                     </td>
-                    <td className="py-3 text-zinc-400 font-mono text-[11px]">
+                    <td className="py-3 text-slate-500 dark:text-slate-400 font-mono text-[11px]">
                       {new Date(m.addedAt).toLocaleDateString()}
                     </td>
                     <td className="py-3 text-right">
                       {m.role !== "owner" && (
                         <button
                           onClick={() => handleRemove(m.id)}
-                          className="text-zinc-500 hover:text-red-400 p-1 rounded transition-colors"
+                          className="text-slate-400 hover:text-rose-500 dark:hover:text-rose-400 p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
                           title="Remove member"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -262,30 +260,30 @@ export default function TeamPage() {
         </div>
 
         {/* RBAC Permissions Matrix Table */}
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6 space-y-4">
+        <div className="light-card p-6 space-y-4">
           <div>
-            <h2 className="text-lg font-semibold text-white">Role-Based Access Matrix</h2>
-            <p className="text-xs text-zinc-400">
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Role-Based Access Matrix</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Clear breakdown of platform capabilities across each team role.
             </p>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border border-zinc-800 rounded-xl overflow-hidden">
-              <thead className="bg-zinc-950/80">
-                <tr className="border-b border-zinc-800 text-zinc-400 font-mono">
-                  <th className="p-3 font-medium">Permission</th>
+            <table className="w-full text-left text-xs border border-slate-200 dark:border-[#222734] rounded-xl overflow-hidden">
+              <thead className="bg-slate-50 dark:bg-[#141722]">
+                <tr className="border-b border-slate-200 dark:border-[#222734] text-slate-500 dark:text-slate-400 font-mono">
+                  <th className="p-3 font-semibold">Permission</th>
                   {ALL_ROLES.map((role) => (
-                    <th key={role} className="p-3 font-medium text-center capitalize">
+                    <th key={role} className="p-3 font-semibold text-center capitalize">
                       {formatRole(role)}
                     </th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-800/60 bg-zinc-950/30">
+              <tbody className="divide-y divide-slate-100 dark:divide-[#222734] bg-white dark:bg-[#12151c]">
                 {(Object.keys(PERMISSION_LABELS) as TeamPermission[]).map((perm) => (
-                  <tr key={perm} className="hover:bg-zinc-800/20">
-                    <td className="p-3 font-medium text-zinc-300">
+                  <tr key={perm} className="hover:bg-slate-50/60 dark:hover:bg-[#181c26]/50 transition-colors">
+                    <td className="p-3 font-medium text-slate-700 dark:text-slate-300">
                       {PERMISSION_LABELS[perm]}
                     </td>
                     {ALL_ROLES.map((role) => {
@@ -293,9 +291,9 @@ export default function TeamPage() {
                       return (
                         <td key={role} className="p-3 text-center">
                           {allowed ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-400 inline" />
+                            <CheckCircle2 className="w-4 h-4 text-[#00C853] inline" />
                           ) : (
-                            <span className="text-zinc-700 font-mono">-</span>
+                            <span className="text-slate-300 dark:text-slate-700 font-mono">-</span>
                           )}
                         </td>
                       );

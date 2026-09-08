@@ -127,8 +127,8 @@ export function BuildConsole({
   const isSuccess = status === "success";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-      <div className="flex flex-col w-full max-w-5xl h-[85vh] bg-[#0c0e14] border border-[#232736] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 dark:bg-black/80 backdrop-blur-md p-4">
+      <div className="flex flex-col w-full max-w-5xl h-[85vh] bg-[#0c0e14] border border-slate-700/50 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Terminal Header */}
         <div className="flex items-center justify-between px-4 py-3 bg-[#131620] border-b border-[#232736]">
           <div className="flex items-center gap-3">

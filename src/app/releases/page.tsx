@@ -50,42 +50,42 @@ export default function ReleasesPage() {
   const trackStyles: Record<string, { label: string; style: string }> = {
     "internal-testing": {
       label: "Internal Testing",
-      style: "bg-cyan-500/10 text-cyan-400 border-cyan-500/30",
+      style: "bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800",
     },
     "closed-testing": {
       label: "Closed (Alpha)",
-      style: "bg-purple-500/10 text-purple-400 border-purple-500/30",
+      style: "bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800",
     },
     production: {
       label: "Production",
-      style: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
+      style: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
     },
     testflight: {
       label: "TestFlight",
-      style: "bg-blue-500/10 text-blue-400 border-blue-500/30",
+      style: "bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800",
     },
     "app-store": {
       label: "App Store",
-      style: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
+      style: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
     },
   };
 
   const stateColors: Record<string, string> = {
-    CREATED: "bg-zinc-800 text-zinc-300 border-zinc-700",
-    ANALYZING: "bg-cyan-500/10 text-cyan-400 border-cyan-500/30",
-    VALIDATED: "bg-blue-500/10 text-blue-400 border-blue-500/30",
-    BUILDING: "bg-amber-500/10 text-amber-400 border-amber-500/30 animate-pulse",
-    BUILT: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
-    SIGNED: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
-    TESTED: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
-    READY_FOR_TESTING: "bg-cyan-500/10 text-cyan-400 border-cyan-500/30",
-    TESTING: "bg-purple-500/10 text-purple-400 border-purple-500/30",
-    READY_FOR_REVIEW: "bg-indigo-500/10 text-indigo-400 border-indigo-500/30",
-    APPROVED: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
-    RELEASED: "bg-emerald-500 text-black font-semibold",
-    FAILED: "bg-signal-danger/10 text-signal-danger border-signal-danger/30",
-    BLOCKED: "bg-amber-500/10 text-amber-400 border-amber-500/30",
-    CANCELLED: "bg-zinc-800 text-zinc-400 border-zinc-700",
+    CREATED: "bg-slate-100 dark:bg-[#181c26] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-[#262c3b]",
+    ANALYZING: "bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800",
+    VALIDATED: "bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800",
+    BUILDING: "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800 animate-pulse",
+    BUILT: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
+    SIGNED: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
+    TESTED: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
+    READY_FOR_TESTING: "bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800",
+    TESTING: "bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800",
+    READY_FOR_REVIEW: "bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800",
+    APPROVED: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
+    RELEASED: "bg-emerald-600 text-white font-bold",
+    FAILED: "bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-500/30",
+    BLOCKED: "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/30",
+    CANCELLED: "bg-slate-100 dark:bg-[#181c26] text-slate-500 dark:text-slate-400 border-slate-200 dark:border-[#262c3b]",
   };
 
   return (
@@ -113,7 +113,7 @@ export default function ReleasesPage() {
       }
     >
       {loading && orchestratedReleases.length === 0 ? (
-        <div className="p-12 text-center text-text-muted text-xs flex items-center justify-center">
+        <div className="p-12 text-center text-slate-500 dark:text-slate-400 text-xs flex items-center justify-center">
           <RefreshCw className="w-4 h-4 animate-spin mr-2" />
           Loading releases...
         </div>
@@ -123,11 +123,11 @@ export default function ReleasesPage() {
           description="Navigate to an application and click 'Start Release Pipeline' to orchestrate your first release through testing and store tracks."
         />
       ) : (
-        <div className="border border-border bg-panel divide-y divide-border">
+        <div className="light-card divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
           {orchestratedReleases.map((r) => {
             const trackInfo = trackStyles[r.track] || {
               label: r.track,
-              style: "bg-zinc-800 text-zinc-300 border-zinc-700",
+              style: "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700",
             };
 
             const completedStages = r.stages.filter((s) => s.status === "success").length;
@@ -137,62 +137,62 @@ export default function ReleasesPage() {
               <Link
                 key={r.id}
                 href={`/releases/${r.id}`}
-                className="flex flex-col sm:flex-row sm:items-center justify-between px-4 py-3.5 hover:bg-panel-raised/60 transition-colors border-l-2 border-l-cyan-500 group gap-3"
+                className="flex flex-col sm:flex-row sm:items-center justify-between px-6 py-4 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors border-l-4 border-l-[#0071E3] group gap-3"
               >
-                <div className="flex items-start sm:items-center gap-3.5">
-                  <div className="p-2 border bg-panel-raised border-border text-text-muted group-hover:text-text transition-colors">
+                <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                  <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 group-hover:text-[#0071E3] transition-colors shrink-0">
                     <Layers className="w-4 h-4" />
                   </div>
 
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[13px] font-medium text-text group-hover:text-signal-info transition-colors flex items-center gap-1">
+                      <span className="text-[14px] font-bold text-slate-900 dark:text-slate-100 group-hover:text-[#0071E3] font-sans transition-colors flex items-center gap-1">
                         {appName(r.appId, r.appName)}
-                        <ArrowUpRight className="w-3 h-3 text-text-muted opacity-0 group-hover:opacity-100 transition-opacity" />
+                        <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                       </span>
                       <span
-                        className={`text-[10px] font-mono px-2 py-0.5 border rounded uppercase ${trackInfo.style}`}
+                        className={`text-[10px] font-mono px-2 py-0.5 border rounded-md uppercase font-semibold ${trackInfo.style}`}
                       >
                         {trackInfo.label}
                       </span>
                       <span
-                        className={`text-[10px] font-mono px-2 py-0.5 border rounded uppercase ${
-                          stateColors[r.state] || "bg-zinc-800 text-zinc-300 border-zinc-700"
+                        className={`text-[10px] font-mono px-2 py-0.5 border rounded-md uppercase font-semibold ${
+                          stateColors[r.state] || "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700"
                         }`}
                       >
                         {r.state}
                       </span>
                     </div>
 
-                    <div className="text-[11px] text-text-muted font-mono flex items-center gap-2 mt-1 flex-wrap">
-                      <span>v{r.version} (Build #{r.buildNumber})</span>
+                    <div className="text-[12px] text-slate-500 dark:text-slate-400 font-mono flex items-center gap-2 mt-1 flex-wrap">
+                      <span className="font-semibold text-slate-700 dark:text-slate-300">v{r.version} (Build #{r.buildNumber})</span>
                       <span>·</span>
-                      <span className="uppercase text-text-faint font-semibold">{r.platform}</span>
+                      <span className="uppercase text-slate-400 dark:text-slate-500 font-bold">{r.platform}</span>
                       <span>·</span>
-                      <span className="text-zinc-500">
+                      <span className="text-slate-500 dark:text-slate-400">
                         {completedStages}/{r.stages.length} stages complete ({progressPct}%)
                       </span>
                       {r.commitSha && (
                         <>
                           <span>·</span>
-                          <span className="text-zinc-500">Commit: {r.commitSha}</span>
+                          <span className="text-blue-600 dark:text-blue-400">Commit: {r.commitSha}</span>
                         </>
                       )}
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-4 self-end sm:self-center">
+                <div className="flex items-center gap-4 self-end sm:self-center shrink-0">
                   <div className="text-right hidden sm:block">
-                    <div className="text-[10px] font-mono text-text-faint">
+                    <div className="text-[11px] font-mono text-slate-400 dark:text-slate-500">
                       {new Date(r.createdAt).toLocaleString()}
                     </div>
-                    <div className="text-[10px] font-mono text-text-muted mt-0.5">
+                    <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
                       Stage: {r.currentStageId}
                     </div>
                   </div>
 
-                  <ChevronRight className="w-4 h-4 text-text-muted group-hover:text-text group-hover:translate-x-0.5 transition-all" />
+                  <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200 group-hover:translate-x-0.5 transition-all" />
                 </div>
               </Link>
             );

@@ -99,20 +99,20 @@ export function BuildModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-      <div className="w-full max-w-lg bg-panel border border-border-strong shadow-2xl p-6 animate-in fade-in zoom-in-95 duration-150">
-        <div className="flex items-center justify-between pb-4 mb-4 border-b border-border">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 dark:bg-black/80 backdrop-blur-md p-4">
+      <div className="w-full max-w-lg bg-white dark:bg-[#12151c] border border-slate-200 dark:border-[#222734] rounded-2xl shadow-2xl p-6 animate-in fade-in zoom-in-95 duration-150">
+        <div className="flex items-center justify-between pb-4 mb-4 border-b border-slate-100 dark:border-[#222734]">
           <div>
-            <h2 className="text-[16px] font-semibold text-text">
+            <h2 className="text-[17px] font-bold text-slate-900 dark:text-slate-100 font-sans">
               Run {isIos ? "iOS" : "Android"} Build
             </h2>
-            <p className="text-[12px] text-text-muted mt-0.5">
-              {app.name} · {app.repositoryId}
+            <p className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-0.5">
+              {app.name} · <span className="font-mono">{app.repositoryId}</span>
             </p>
           </div>
           <button
             onClick={onClose}
-            className="text-text-muted hover:text-text transition-colors"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#181c26] transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -121,14 +121,14 @@ export function BuildModal({
         <div className="space-y-4">
           {/* Target Branch */}
           <div>
-            <label className="block text-[12px] font-medium text-text-muted mb-1.5">
+            <label className="block text-[12px] font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
               Git Branch
             </label>
             {branches.length > 1 ? (
               <select
                 value={branch}
                 onChange={(e) => setBranch(e.target.value)}
-                className="w-full bg-panel-raised border border-border px-3 py-2 text-[13px] text-text font-mono focus:outline-none focus:border-signal-info"
+                className="w-full bg-slate-50 dark:bg-[#141722] border border-slate-200 dark:border-[#262c3b] rounded-xl px-3.5 py-2.5 text-[13px] text-slate-900 dark:text-slate-100 font-mono focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
               >
                 {branches.map((b) => (
                   <option key={b} value={b}>
@@ -142,29 +142,29 @@ export function BuildModal({
                 value={branch}
                 onChange={(e) => setBranch(e.target.value)}
                 placeholder="main"
-                className="w-full bg-panel-raised border border-border px-3 py-2 text-[13px] text-text font-mono focus:outline-none focus:border-signal-info"
+                className="w-full bg-slate-50 dark:bg-[#141722] border border-slate-200 dark:border-[#262c3b] rounded-xl px-3.5 py-2.5 text-[13px] text-slate-900 dark:text-slate-100 font-mono focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
               />
             )}
           </div>
 
           {/* Build Output Format */}
           <div>
-            <label className="block text-[12px] font-medium text-text-muted mb-1.5">
+            <label className="block text-[12px] font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
               Build Format
             </label>
             {isIos ? (
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => setBuildMode("release-ipa")}
-                  className={`p-3 text-left border transition-colors ${
+                  className={`p-3 text-left border rounded-xl transition-all cursor-pointer ${
                     buildMode === "release-ipa"
-                      ? "border-signal-info bg-signal-info/10 text-text"
-                      : "border-border bg-panel-raised text-text-muted hover:text-text"
+                      ? "border-blue-500 bg-blue-50/80 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 ring-2 ring-blue-500/20"
+                      : "border-slate-200 dark:border-[#262c3b] bg-slate-50/50 dark:bg-[#141722]/50 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-[#323a4d]"
                   }`}
                 >
-                  <div className="text-[13px] font-medium">Release IPA</div>
-                  <div className="text-[11px] text-text-muted mt-0.5">
+                  <div className="text-[13px] font-bold">Release IPA</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                     TestFlight & App Store package
                   </div>
                 </button>
@@ -172,31 +172,31 @@ export function BuildModal({
                 <button
                   type="button"
                   onClick={() => setBuildMode("debug-ios")}
-                  className={`p-3 text-left border transition-colors ${
+                  className={`p-3 text-left border rounded-xl transition-all cursor-pointer ${
                     buildMode === "debug-ios"
-                      ? "border-signal-info bg-signal-info/10 text-text"
-                      : "border-border bg-panel-raised text-text-muted hover:text-text"
+                      ? "border-blue-500 bg-blue-50/80 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 ring-2 ring-blue-500/20"
+                      : "border-slate-200 dark:border-[#262c3b] bg-slate-50/50 dark:bg-[#141722]/50 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-[#323a4d]"
                   }`}
                 >
-                  <div className="text-[13px] font-medium">Unsigned Archive</div>
-                  <div className="text-[11px] text-text-muted mt-0.5">
+                  <div className="text-[13px] font-bold">Unsigned Archive</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                     Local testing (--no-codesign)
                   </div>
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => setBuildMode("release-aab")}
-                  className={`p-3 text-left border transition-colors ${
+                  className={`p-3 text-left border rounded-xl transition-all cursor-pointer ${
                     buildMode === "release-aab"
-                      ? "border-signal-info bg-signal-info/10 text-text"
-                      : "border-border bg-panel-raised text-text-muted hover:text-text"
+                      ? "border-[#0071E3] bg-blue-50/80 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 ring-2 ring-blue-500/20"
+                      : "border-slate-200 dark:border-[#262c3b] bg-slate-50/50 dark:bg-[#141722]/50 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-[#323a4d]"
                   }`}
                 >
-                  <div className="text-[13px] font-medium">Release AAB</div>
-                  <div className="text-[11px] text-text-muted mt-0.5">
+                  <div className="text-[13px] font-bold">Release AAB</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                     Google Play Bundle format
                   </div>
                 </button>
@@ -204,14 +204,14 @@ export function BuildModal({
                 <button
                   type="button"
                   onClick={() => setBuildMode("debug-apk")}
-                  className={`p-3 text-left border transition-colors ${
+                  className={`p-3 text-left border rounded-xl transition-all cursor-pointer ${
                     buildMode === "debug-apk"
-                      ? "border-signal-info bg-signal-info/10 text-text"
-                      : "border-border bg-panel-raised text-text-muted hover:text-text"
+                      ? "border-[#0071E3] bg-blue-50/80 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 ring-2 ring-blue-500/20"
+                      : "border-slate-200 dark:border-[#262c3b] bg-slate-50/50 dark:bg-[#141722]/50 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-[#323a4d]"
                   }`}
                 >
-                  <div className="text-[13px] font-medium">Debug APK</div>
-                  <div className="text-[11px] text-text-muted mt-0.5">
+                  <div className="text-[13px] font-bold">Debug APK</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                     Direct Android installation
                   </div>
                 </button>
@@ -220,27 +220,27 @@ export function BuildModal({
           </div>
 
           {/* Target Version Info */}
-          <div className="flex items-center justify-between p-3 bg-panel-raised border border-border text-[12px]">
-            <span className="text-text-muted">Target Release Version:</span>
-            <span className="font-mono text-text">
+          <div className="flex items-center justify-between p-3.5 bg-slate-50 dark:bg-[#181c26] border border-slate-200 dark:border-[#222734] rounded-xl text-[12.5px]">
+            <span className="text-slate-500 dark:text-slate-400 font-medium">Target Release Version:</span>
+            <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
               v{app.version} (Build #{isIos ? (app.iosBuildNumber || 1) : app.androidBuildNumber})
             </span>
           </div>
 
           {/* Toolchain Preflight Status */}
-          <div className="p-3 bg-panel-raised/50 border border-border text-[12px] space-y-2">
+          <div className="p-3.5 bg-slate-50/80 dark:bg-[#181c26] border border-slate-200 dark:border-[#222734] rounded-xl text-[12px] space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-text-muted flex items-center gap-1.5 font-medium">
-                <Cpu className="w-3.5 h-3.5" />
+              <span className="text-slate-700 dark:text-slate-300 flex items-center gap-1.5 font-bold">
+                <Cpu className="w-3.5 h-3.5 text-blue-500" />
                 Host {isIos ? "iOS" : "Android"} Toolchain
               </span>
               {(isIos ? toolchain?.readyForIosBuild : toolchain?.readyForAndroidBuild) ? (
-                <span className="text-signal-success flex items-center gap-1">
+                <span className="text-[#00C853] flex items-center gap-1 font-bold text-[11.5px]">
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   Ready
                 </span>
               ) : (
-                <span className="text-amber-400 flex items-center gap-1">
+                <span className="text-amber-500 dark:text-amber-400 flex items-center gap-1 font-bold text-[11.5px]">
                   <AlertTriangle className="w-3.5 h-3.5" />
                   Preflight Warning
                 </span>
@@ -248,55 +248,55 @@ export function BuildModal({
             </div>
 
             {isIos ? (
-              <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] text-text-muted pt-1 border-t border-border/50">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400 pt-2 border-t border-slate-200/80 dark:border-[#222734]">
                 <div>
                   • Xcode:{" "}
-                  <span className={toolchain?.tools.xcode.installed ? "text-signal-success" : "text-signal-danger"}>
+                  <span className={toolchain?.tools.xcode.installed ? "text-emerald-600 dark:text-emerald-400 font-medium" : "text-rose-600 dark:text-rose-400 font-medium"}>
                     {toolchain?.tools.xcode.installed ? toolchain.tools.xcode.version : "Not installed"}
                   </span>
                 </div>
                 <div>
                   • Flutter:{" "}
-                  <span className={toolchain?.tools.flutter.installed ? "text-signal-success" : "text-text-muted"}>
+                  <span className={toolchain?.tools.flutter.installed ? "text-emerald-600 dark:text-emerald-400 font-medium" : "text-slate-400"}>
                     {toolchain?.tools.flutter.installed ? "Ready" : "Not on PATH"}
                   </span>
                 </div>
                 <div>
                   • Signing:{" "}
-                  <span className={toolchain?.tools.signingIdentities.installed ? "text-signal-success" : "text-amber-400"}>
+                  <span className={toolchain?.tools.signingIdentities.installed ? "text-emerald-600 dark:text-emerald-400 font-medium" : "text-amber-600 dark:text-amber-400 font-medium"}>
                     {toolchain?.tools.signingIdentities.installed ? "Identity detected" : "Local mode (--no-codesign)"}
                   </span>
                 </div>
                 <div>
                   • CocoaPods:{" "}
-                  <span className={toolchain?.tools.cocoapods.installed ? "text-signal-success" : "text-text-muted"}>
+                  <span className={toolchain?.tools.cocoapods.installed ? "text-emerald-600 dark:text-emerald-400 font-medium" : "text-slate-400"}>
                     {toolchain?.tools.cocoapods.installed ? "Ready" : "SwiftPM fallback"}
                   </span>
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] text-text-muted pt-1 border-t border-border/50">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400 pt-2 border-t border-slate-200/80 dark:border-[#222734]">
                 <div>
                   • Git:{" "}
-                  <span className={toolchain?.tools.git.installed ? "text-signal-success" : "text-signal-danger"}>
+                  <span className={toolchain?.tools.git.installed ? "text-emerald-600 dark:text-emerald-400 font-medium" : "text-rose-600 dark:text-rose-400 font-medium"}>
                     {toolchain?.tools.git.installed ? "Ready" : "Missing"}
                   </span>
                 </div>
                 <div>
                   • Flutter:{" "}
-                  <span className={toolchain?.tools.flutter.installed ? "text-signal-success" : "text-text-muted"}>
+                  <span className={toolchain?.tools.flutter.installed ? "text-emerald-600 dark:text-emerald-400 font-medium" : "text-slate-400"}>
                     {toolchain?.tools.flutter.installed ? "Ready" : "Not on PATH"}
                   </span>
                 </div>
                 <div>
                   • Java JDK:{" "}
-                  <span className={toolchain?.tools.java.installed ? "text-signal-success" : "text-amber-400"}>
+                  <span className={toolchain?.tools.java.installed ? "text-emerald-600 dark:text-emerald-400 font-medium" : "text-amber-600 dark:text-amber-400 font-medium"}>
                     {toolchain?.tools.java.installed ? "Ready" : "Missing JDK 17"}
                   </span>
                 </div>
                 <div>
                   • Android SDK:{" "}
-                  <span className={toolchain?.tools.androidSdk.installed ? "text-signal-success" : "text-amber-400"}>
+                  <span className={toolchain?.tools.androidSdk.installed ? "text-emerald-600 dark:text-emerald-400 font-medium" : "text-amber-600 dark:text-amber-400 font-medium"}>
                     {toolchain?.tools.androidSdk.installed ? "Ready" : "Missing"}
                   </span>
                 </div>
@@ -305,7 +305,7 @@ export function BuildModal({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-3 mt-6 pt-4 border-t border-border">
+        <div className="flex items-center justify-end gap-3 mt-6 pt-4 border-t border-slate-100 dark:border-[#222734]">
           <Button variant="secondary" onClick={onClose} disabled={loading}>
             Cancel
           </Button>

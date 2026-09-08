@@ -137,29 +137,29 @@ export function PublishModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-      <div className="w-full max-w-lg bg-panel border border-border-strong shadow-2xl p-6 animate-in fade-in zoom-in-95 duration-150">
-        <div className="flex items-center justify-between pb-4 mb-4 border-b border-border">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 dark:bg-black/80 backdrop-blur-md p-4">
+      <div className="w-full max-w-lg bg-white dark:bg-[#12151c] border border-slate-200 dark:border-[#222734] rounded-2xl shadow-2xl p-6 animate-in fade-in zoom-in-95 duration-150">
+        <div className="flex items-center justify-between pb-4 mb-4 border-b border-slate-100 dark:border-[#222734]">
           <div>
-            <h2 className="text-[16px] font-semibold text-text flex items-center gap-2">
-              <ShieldCheck className="w-5 h-5 text-signal-success" />
+            <h2 className="text-[17px] font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 font-sans">
+              <ShieldCheck className="w-5 h-5 text-[#00C853]" />
               Publish to {isIos ? "Apple TestFlight" : "Google Play"}
             </h2>
-            <p className="text-[12px] text-text-muted mt-0.5">
+            <p className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-0.5">
               Deploy build artifact to {isIos ? "App Store Connect" : "Google Play Console"}
             </p>
           </div>
           <button
             onClick={onClose}
-            className="text-text-muted hover:text-text transition-colors"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#181c26] transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {isDemoArtifact && (
-          <div className="mb-4 p-3 bg-amber-500/10 border border-amber-500/30 text-[12px] text-amber-300 flex items-start gap-2">
-            <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-amber-400" />
+          <div className="mb-4 p-3.5 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-xl text-[12.5px] text-amber-800 dark:text-amber-300 flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-amber-500" />
             <div>
               <strong>Verification Mode Build:</strong> This build artifact was synthesized in test mode. To protect your live store, dummy binaries will not be uploaded to Apple/Google production servers. It will complete in simulated release mode.
             </div>
@@ -167,18 +167,18 @@ export function PublishModal({
         )}
 
         {error && (
-          <div className="mb-4 p-3 bg-signal-danger/10 border border-signal-danger/30 text-[12px] text-signal-danger flex items-start gap-2">
+          <div className="mb-4 p-3.5 bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 rounded-xl text-[12.5px] text-rose-700 dark:text-rose-400 flex items-start gap-2.5">
             <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
             <div className="space-y-1">
               <div>{error}</div>
               {(error.includes("play.google.com/console") || error.includes("appstoreconnect.apple.com/apps")) && (
-                <div className="pt-1 text-[11px] text-text-muted">
+                <div className="pt-1 text-[11px] text-slate-500 dark:text-slate-400">
                   Tip: Check the box below (<strong>Record pipeline release verification</strong>) to test your release pipeline immediately, or visit{" "}
                   <a
                     href={isIos ? "https://appstoreconnect.apple.com/apps" : "https://play.google.com/console"}
                     target="_blank"
                     rel="noreferrer"
-                    className="underline text-signal-info"
+                    className="underline text-blue-600 dark:text-blue-400"
                   >
                     {isIos ? "App Store Connect" : "Google Play Console"}
                   </a>{" "}
@@ -192,7 +192,7 @@ export function PublishModal({
         <div className="space-y-4">
           {/* Target Track */}
           <div>
-            <label className="block text-[12px] font-medium text-text-muted mb-1.5">
+            <label className="block text-[12px] font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
               {isIos ? "TestFlight Release Track" : "Google Play Release Track"}
             </label>
             <div className="grid grid-cols-3 gap-2">
@@ -218,14 +218,14 @@ export function PublishModal({
                       key={t.id}
                       type="button"
                       onClick={() => setTrack(t.id as ReleaseTrack)}
-                      className={`p-2.5 text-left border transition-colors ${
+                      className={`p-2.5 text-left border rounded-xl transition-all cursor-pointer ${
                         track === t.id
-                          ? "border-signal-info bg-signal-info/10 text-text"
-                          : "border-border bg-panel-raised text-text-muted hover:text-text"
+                          ? "border-blue-500 bg-blue-50/80 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 ring-2 ring-blue-500/20"
+                          : "border-slate-200 dark:border-[#262c3b] bg-slate-50/50 dark:bg-[#141722]/50 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-[#323a4d]"
                       }`}
                     >
-                      <div className="text-[12px] font-medium">{t.label}</div>
-                      <div className="text-[10px] text-text-muted mt-0.5">
+                      <div className="text-[12px] font-bold">{t.label}</div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
                         {t.desc}
                       </div>
                     </button>
@@ -251,14 +251,14 @@ export function PublishModal({
                       key={t.id}
                       type="button"
                       onClick={() => setTrack(t.id as ReleaseTrack)}
-                      className={`p-2.5 text-left border transition-colors ${
+                      className={`p-2.5 text-left border rounded-xl transition-all cursor-pointer ${
                         track === t.id
-                          ? "border-signal-info bg-signal-info/10 text-text"
-                          : "border-border bg-panel-raised text-text-muted hover:text-text"
+                          ? "border-[#0071E3] bg-blue-50/80 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 ring-2 ring-blue-500/20"
+                          : "border-slate-200 dark:border-[#262c3b] bg-slate-50/50 dark:bg-[#141722]/50 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-[#323a4d]"
                       }`}
                     >
-                      <div className="text-[12px] font-medium">{t.label}</div>
-                      <div className="text-[10px] text-text-muted mt-0.5">
+                      <div className="text-[12px] font-bold">{t.label}</div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
                         {t.desc}
                       </div>
                     </button>
@@ -268,48 +268,48 @@ export function PublishModal({
 
           {/* Package Name / Bundle ID */}
           <div>
-            <label className="block text-[12px] font-medium text-text-muted mb-1.5">
+            <label className="block text-[12px] font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
               {isIos ? "iOS Bundle Identifier" : "Application Package Name"}
             </label>
             <input
               type="text"
               value={packageName}
               onChange={(e) => setPackageName(e.target.value)}
-              className="w-full bg-panel-raised border border-border px-3 py-2 text-[13px] text-text font-mono focus:outline-none focus:border-signal-info"
+              className="w-full bg-slate-50 dark:bg-[#141722] border border-slate-200 dark:border-[#262c3b] rounded-xl px-3.5 py-2.5 text-[13px] text-slate-900 dark:text-slate-100 font-mono focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
               placeholder={isIos ? "com.example.app" : "com.example.app"}
             />
           </div>
 
           {/* Release Notes */}
           <div>
-            <label className="block text-[12px] font-medium text-text-muted mb-1.5">
+            <label className="block text-[12px] font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
               Release Notes (en-US)
             </label>
             <textarea
               rows={3}
               value={releaseNotes}
               onChange={(e) => setReleaseNotes(e.target.value)}
-              className="w-full bg-panel-raised border border-border px-3 py-2 text-[13px] text-text focus:outline-none focus:border-signal-info resize-none"
+              className="w-full bg-slate-50 dark:bg-[#141722] border border-slate-200 dark:border-[#262c3b] rounded-xl px-3.5 py-2.5 text-[13px] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all resize-none"
               placeholder="What's new in this build..."
             />
           </div>
 
           {/* Simulation fallback */}
-          <div className="flex items-start gap-2 pt-1 text-[12px] text-text-muted">
+          <div className="flex items-start gap-2.5 pt-1 text-[12px] text-slate-500 dark:text-slate-400">
             <input
               id="allowSim"
               type="checkbox"
               checked={allowSimulation}
               onChange={(e) => setAllowSimulation(e.target.checked)}
-              className="mt-0.5 rounded border-border"
+              className="mt-0.5 rounded border-slate-300 dark:border-[#262c3b] text-[#0071E3] focus:ring-blue-500"
             />
-            <label htmlFor="allowSim" className="cursor-pointer">
+            <label htmlFor="allowSim" className="cursor-pointer select-none">
               Record pipeline release verification if store account credentials are in test mode or awaiting account authorization.
             </label>
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-3 mt-6 pt-4 border-t border-border">
+        <div className="flex items-center justify-end gap-3 mt-6 pt-4 border-t border-slate-100 dark:border-[#222734]">
           <Button variant="secondary" onClick={onClose} disabled={publishing}>
             Cancel
           </Button>

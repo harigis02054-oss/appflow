@@ -198,8 +198,8 @@ export default function ReleaseDetailPage({
   if (loading) {
     return (
       <PageShell title="Release Pipeline" description="Loading release details...">
-        <div className="flex items-center justify-center p-12 text-text-muted">
-          <RefreshCw className="w-5 h-5 animate-spin mr-2" />
+        <div className="flex items-center justify-center p-12 text-slate-500 dark:text-slate-400 text-sm font-medium">
+          <RefreshCw className="w-5 h-5 animate-spin mr-2 text-[#0071E3]" />
           Loading orchestrated release...
         </div>
       </PageShell>
@@ -209,8 +209,8 @@ export default function ReleaseDetailPage({
   if (error || !release) {
     return (
       <PageShell title="Release Pipeline" description="Release could not be loaded">
-        <div className="border border-border bg-panel p-6 text-center">
-          <p className="text-signal-danger text-[13px] mb-4">{error || "Release not found"}</p>
+        <div className="light-card p-8 text-center space-y-4">
+          <p className="text-rose-500 font-semibold text-[14px]">{error || "Release not found"}</p>
           <Link href="/releases">
             <Button variant="secondary">Back to Releases</Button>
           </Link>
@@ -223,36 +223,36 @@ export default function ReleaseDetailPage({
     release.stages.find((s) => s.id === selectedStageId) || release.stages[0];
 
   const stateColors: Record<string, string> = {
-    CREATED: "bg-zinc-800 text-zinc-300 border-zinc-700",
-    ANALYZING: "bg-cyan-500/10 text-cyan-400 border-cyan-500/30",
-    VALIDATED: "bg-blue-500/10 text-blue-400 border-blue-500/30",
-    BUILDING: "bg-amber-500/10 text-amber-400 border-amber-500/30 animate-pulse",
-    BUILT: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
-    SIGNED: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
-    TESTED: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
-    READY_FOR_TESTING: "bg-cyan-500/10 text-cyan-400 border-cyan-500/30",
-    TESTING: "bg-purple-500/10 text-purple-400 border-purple-500/30",
-    READY_FOR_REVIEW: "bg-indigo-500/10 text-indigo-400 border-indigo-500/30",
-    APPROVED: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
-    RELEASED: "bg-emerald-500 text-black font-semibold",
-    FAILED: "bg-signal-danger/10 text-signal-danger border-signal-danger/30",
-    BLOCKED: "bg-amber-500/10 text-amber-400 border-amber-500/30",
-    CANCELLED: "bg-zinc-800 text-zinc-400 border-zinc-700",
+    CREATED: "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700",
+    ANALYZING: "bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800",
+    VALIDATED: "bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800",
+    BUILDING: "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800 animate-pulse",
+    BUILT: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
+    SIGNED: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
+    TESTED: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
+    READY_FOR_TESTING: "bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800",
+    TESTING: "bg-purple-50 dark:purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800",
+    READY_FOR_REVIEW: "bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800",
+    APPROVED: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
+    RELEASED: "bg-[#00C853] text-white font-bold",
+    FAILED: "bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-500/30",
+    BLOCKED: "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/30",
+    CANCELLED: "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700",
   };
 
   const stageIcon = (status: ReleaseStage["status"]) => {
     switch (status) {
       case "success":
-        return <CheckCircle2 className="w-4 h-4 text-signal-success" />;
+        return <CheckCircle2 className="w-4 h-4 text-[#00C853]" />;
       case "running":
-        return <RefreshCw className="w-4 h-4 text-signal-warning animate-spin" />;
+        return <RefreshCw className="w-4 h-4 text-amber-500 animate-spin" />;
       case "failed":
-        return <XCircle className="w-4 h-4 text-signal-danger" />;
+        return <XCircle className="w-4 h-4 text-rose-500" />;
       case "blocked":
       case "warning":
-        return <AlertTriangle className="w-4 h-4 text-signal-warning" />;
+        return <AlertTriangle className="w-4 h-4 text-amber-500" />;
       default:
-        return <div className="w-2 h-2 rounded-full bg-border" />;
+        return <div className="w-2 h-2 rounded-full bg-slate-300 dark:bg-slate-700" />;
     }
   };
 
@@ -286,7 +286,7 @@ export default function ReleaseDetailPage({
             <Button
               variant="danger"
               onClick={handleCancelRelease}
-              className="text-xs h-8 bg-signal-danger/10 border-signal-danger/30 text-signal-danger hover:bg-signal-danger/20"
+              className="text-xs h-8 bg-rose-500/10 border-rose-500/30 text-rose-500 hover:bg-rose-500/20"
             >
               <XCircle className="w-3.5 h-3.5 mr-1.5" />
               Cancel Release
@@ -296,7 +296,7 @@ export default function ReleaseDetailPage({
             <Button
               variant="primary"
               onClick={handleRetryRelease}
-              className="text-xs h-8 bg-signal-warning text-black hover:bg-signal-warning/90"
+              className="text-xs h-8 bg-amber-500 text-white hover:bg-amber-600"
             >
               <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
               Retry Pipeline
@@ -352,13 +352,13 @@ export default function ReleaseDetailPage({
       }
     >
       {/* ── Metadata Header Bar ────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-        <div className="border border-border bg-panel p-3.5">
-          <div className="text-[11px] text-text-muted font-mono uppercase">State Machine</div>
-          <div className="flex items-center gap-2 mt-1.5">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        <div className="light-card p-4">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono uppercase">State Machine</div>
+          <div className="flex items-center gap-2 mt-2">
             <span
-              className={`text-[11px] font-mono px-2 py-0.5 border rounded uppercase ${
-                stateColors[release.state] || "bg-zinc-800 text-zinc-300"
+              className={`text-[11px] font-mono px-2.5 py-0.5 border rounded-md uppercase font-semibold ${
+                stateColors[release.state] || "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
               }`}
             >
               {release.state}
@@ -366,31 +366,31 @@ export default function ReleaseDetailPage({
           </div>
         </div>
 
-        <div className="border border-border bg-panel p-3.5">
-          <div className="text-[11px] text-text-muted font-mono uppercase">Platform & Track</div>
-          <div className="text-[13px] font-medium text-text mt-1.5 flex items-center gap-1.5">
-            <span className="uppercase font-mono text-[11px] px-1.5 py-0.5 border border-border bg-panel-raised rounded">
+        <div className="light-card p-4">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono uppercase">Platform & Track</div>
+          <div className="text-[13px] font-medium text-slate-900 dark:text-slate-100 mt-2 flex items-center gap-1.5">
+            <span className="uppercase font-mono text-[11px] px-2 py-0.5 border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 rounded-md font-bold">
               {release.platform}
             </span>
-            <span className="text-text-muted font-mono text-[11px]">·</span>
-            <span className="text-[12px]">{release.track}</span>
+            <span className="text-slate-400 font-mono text-[11px]">·</span>
+            <span className="text-[12.5px] font-semibold">{release.track}</span>
           </div>
         </div>
 
-        <div className="border border-border bg-panel p-3.5">
-          <div className="text-[11px] text-text-muted font-mono uppercase">Version Target</div>
-          <div className="text-[13px] font-mono font-medium text-text mt-1.5">
+        <div className="light-card p-4">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono uppercase">Version Target</div>
+          <div className="text-[13.5px] font-mono font-bold text-slate-900 dark:text-slate-100 mt-2">
             v{release.version} (Build #{release.buildNumber})
           </div>
         </div>
 
-        <div className="border border-border bg-panel p-3.5">
-          <div className="text-[11px] text-text-muted font-mono uppercase">Pipeline Progress</div>
-          <div className="text-[13px] font-mono font-medium text-text mt-1.5 flex items-center gap-2">
+        <div className="light-card p-4">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono uppercase">Pipeline Progress</div>
+          <div className="text-[13px] font-mono font-bold text-slate-900 dark:text-slate-100 mt-2 flex items-center gap-2">
             <span>{progressPct}%</span>
-            <div className="flex-1 h-1.5 bg-border rounded-full overflow-hidden">
+            <div className="flex-1 h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
               <div
-                className="h-full bg-signal-success transition-all duration-500"
+                className="h-full bg-[#00C853] transition-all duration-500"
                 style={{ width: `${progressPct}%` }}
               />
             </div>
@@ -400,31 +400,31 @@ export default function ReleaseDetailPage({
 
       {/* ── Rollback & Recovery Recommendation Banner ─────────────────── */}
       {recoveryRec && (release.state === "FAILED" || release.state === "BLOCKED") && (
-        <div className="border border-red-500/30 bg-red-500/5 rounded-xl p-4 mb-6 space-y-3">
+        <div className="border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 rounded-2xl p-5 mb-6 space-y-3">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
-              <h3 className="text-xs font-semibold text-red-300">
+              <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+              <h3 className="text-xs font-bold text-rose-800 dark:text-rose-300">
                 Automated Recovery & Rollback Advice
               </h3>
-              <span className="text-[10px] uppercase font-mono px-2 py-0.2 rounded-full bg-red-500/20 text-red-400 border border-red-500/30 font-bold">
+              <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 font-bold">
                 {recoveryRec.severity}
               </span>
             </div>
             {recoveryRec.previousStableRelease && (
-              <span className="text-[11px] font-mono text-zinc-400">
+              <span className="text-[11px] font-mono text-slate-600 dark:text-slate-400">
                 Fallback: v{recoveryRec.previousStableRelease.version} (#{recoveryRec.previousStableRelease.buildNumber})
               </span>
             )}
           </div>
 
-          <p className="text-xs text-zinc-300 font-medium">
+          <p className="text-xs text-rose-950 dark:text-zinc-300 font-medium">
             {recoveryRec.suggestedAction}
           </p>
 
           <div className="space-y-1">
-            <div className="text-[11px] font-mono text-zinc-400">Recommended Steps:</div>
-            <ul className="list-disc list-inside text-xs text-zinc-400 space-y-0.5">
+            <div className="text-[11px] font-mono text-rose-800 dark:text-zinc-400">Recommended Steps:</div>
+            <ul className="list-disc list-inside text-xs text-rose-700 dark:text-zinc-400 space-y-0.5">
               {recoveryRec.remediationSteps.map((step, idx) => (
                 <li key={idx}>{step}</li>
               ))}
@@ -434,10 +434,10 @@ export default function ReleaseDetailPage({
       )}
 
       {/* ── Visual Release Pipeline (11 Stages) ─────────────────────────── */}
-      <div className="border border-border bg-panel p-4 mb-6">
-        <div className="text-[12px] font-mono text-text-muted uppercase mb-3 flex items-center justify-between">
-          <span>Release Pipeline Stages ({completedStages}/{release.stages.length} Completed)</span>
-          <span className="text-text-faint text-[11px]">Click stage for details & logs</span>
+      <div className="light-card p-6 mb-6">
+        <div className="text-[12px] font-mono text-slate-500 dark:text-slate-400 uppercase mb-3 flex items-center justify-between">
+          <span className="font-bold font-sans">Release Pipeline Stages ({completedStages}/{release.stages.length} Completed)</span>
+          <span className="text-slate-400 text-[11px]">Click stage for details & logs</span>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 lg:grid-cols-11 gap-2">
@@ -449,27 +449,27 @@ export default function ReleaseDetailPage({
               <button
                 key={stage.id}
                 onClick={() => setSelectedStageId(stage.id)}
-                className={`text-left p-2.5 border transition-all text-xs flex flex-col justify-between min-h-[90px] ${
+                className={`text-left p-2.5 border rounded-xl transition-all text-xs flex flex-col justify-between min-h-[90px] cursor-pointer ${
                   isSelected
-                    ? "border-signal-info bg-signal-info/10 shadow-sm"
+                    ? "border-blue-500 bg-blue-50/80 dark:bg-blue-950/40 shadow-sm ring-2 ring-blue-500/20"
                     : isCurrent
-                    ? "border-signal-warning/50 bg-signal-warning/5"
-                    : "border-border bg-panel-raised/40 hover:bg-panel-raised"
+                    ? "border-amber-500/50 bg-amber-50 dark:bg-amber-950/30"
+                    : "border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 hover:border-slate-300 dark:hover:border-slate-700"
                 }`}
               >
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-[10px] font-mono text-text-muted">
+                    <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500 font-bold">
                       {(idx + 1).toString().padStart(2, "0")}
                     </span>
                     {stageIcon(stage.status)}
                   </div>
-                  <div className="text-[11px] font-medium text-text line-clamp-2 leading-tight">
+                  <div className="text-[11px] font-bold text-slate-900 dark:text-slate-100 line-clamp-2 leading-tight">
                     {stage.name}
                   </div>
                 </div>
 
-                <div className="text-[10px] font-mono text-text-muted uppercase mt-2">
+                <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 uppercase mt-2 font-semibold">
                   {stage.status}
                 </div>
               </button>
@@ -481,32 +481,32 @@ export default function ReleaseDetailPage({
       {/* ── Stage Details & Inspector ─────────────────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
         {/* Stage Description & Logs (2 Cols) */}
-        <div className="lg:col-span-2 border border-border bg-panel p-4">
-          <div className="flex items-center justify-between border-b border-border pb-3 mb-3">
-            <div className="flex items-center gap-2">
+        <div className="lg:col-span-2 light-card p-6">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5 mb-4">
+            <div className="flex items-center gap-2.5">
               {stageIcon(selectedStage.status)}
-              <h3 className="text-sm font-medium text-text">{selectedStage.name}</h3>
-              <span className="text-[10px] font-mono px-2 py-0.5 border border-border bg-panel-raised rounded uppercase text-text-muted">
+              <h3 className="text-[15px] font-bold text-slate-900 dark:text-slate-100 font-sans">{selectedStage.name}</h3>
+              <span className="text-[10px] font-mono px-2 py-0.5 border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 rounded-md uppercase font-semibold text-slate-600 dark:text-slate-300">
                 {selectedStage.status}
               </span>
             </div>
             {selectedStage.durationMs && (
-              <span className="text-[11px] font-mono text-text-muted">
+              <span className="text-[11.5px] font-mono text-slate-500 dark:text-slate-400">
                 {(selectedStage.durationMs / 1000).toFixed(1)}s
               </span>
             )}
           </div>
 
-          <p className="text-[12px] text-text-muted mb-4">{selectedStage.description}</p>
+          <p className="text-[13px] text-slate-600 dark:text-slate-300 mb-4 leading-relaxed">{selectedStage.description}</p>
 
           {selectedStage.error && (
-            <div className="p-3 border border-signal-danger/30 bg-signal-danger/10 text-signal-danger text-xs font-mono mb-4 rounded">
+            <div className="p-3.5 border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 text-xs font-mono mb-4 rounded-xl">
               <strong>Error:</strong> {selectedStage.error}
             </div>
           )}
 
           {selectedStage.warnings && selectedStage.warnings.length > 0 && (
-            <div className="p-3 border border-signal-warning/30 bg-signal-warning/10 text-signal-warning text-xs font-mono mb-4 rounded">
+            <div className="p-3.5 border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 text-xs font-mono mb-4 rounded-xl">
               <strong>Warnings:</strong>
               <ul className="list-disc ml-4 mt-1">
                 {selectedStage.warnings.map((w, i) => (
@@ -516,10 +516,10 @@ export default function ReleaseDetailPage({
             </div>
           )}
 
-          <div className="text-[11px] font-mono text-text-faint uppercase mb-1.5">
+          <div className="text-[11.5px] font-mono text-slate-500 dark:text-slate-400 uppercase font-bold mb-2">
             Stage Execution Log
           </div>
-          <div className="border border-border bg-black/60 p-3 font-mono text-[11px] text-text-muted min-h-[160px] max-h-[260px] overflow-y-auto rounded">
+          <div className="border border-slate-700/60 dark:border-slate-800 bg-[#08090d] p-3.5 font-mono text-[11.5px] text-zinc-300 min-h-[160px] max-h-[260px] overflow-y-auto rounded-xl">
             {selectedStage.logs && selectedStage.logs.length > 0 ? (
               selectedStage.logs.map((log, i) => (
                 <div key={i} className="leading-relaxed py-0.5">
@@ -527,7 +527,7 @@ export default function ReleaseDetailPage({
                 </div>
               ))
             ) : (
-              <div className="text-text-faint italic py-4 text-center">
+              <div className="text-zinc-500 italic py-6 text-center">
                 No logs recorded for this stage yet.
               </div>
             )}
@@ -537,63 +537,63 @@ export default function ReleaseDetailPage({
         {/* Git & Artifact Cards (1 Col) */}
         <div className="space-y-4">
           {/* Artifact Card */}
-          <div className="border border-border bg-panel p-4">
-            <h4 className="text-xs font-mono uppercase text-text-muted mb-3 flex items-center gap-1.5">
-              <FileCode className="w-3.5 h-3.5" />
+          <div className="light-card p-6">
+            <h4 className="text-[12px] font-bold font-sans uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-3 flex items-center gap-1.5">
+              <FileCode className="w-4 h-4 text-blue-500" />
               Build Artifact
             </h4>
 
             {release.artifactName ? (
               <div className="space-y-2">
-                <div className="text-[12px] font-mono text-text truncate">
+                <div className="text-[13px] font-mono font-bold text-slate-900 dark:text-slate-100 truncate">
                   {release.artifactName}
                 </div>
-                <div className="text-[11px] font-mono text-text-muted">
+                <div className="text-[11.5px] font-mono text-slate-500 dark:text-slate-400">
                   Size: {((release.artifactSize || 0) / (1024 * 1024)).toFixed(2)} MB
                 </div>
                 {release.buildId && (
                   <a
                     href={`/api/builds/${release.buildId}/artifact`}
                     download
-                    className="inline-flex items-center justify-center w-full px-3 py-1.5 text-xs font-medium border border-border bg-panel-raised hover:bg-panel-hover text-text transition-colors rounded mt-2"
+                    className="inline-flex items-center justify-center w-full px-3 py-2 text-xs font-bold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-900 dark:text-slate-100 transition-colors rounded-xl mt-2 cursor-pointer"
                   >
-                    <Download className="w-3.5 h-3.5 mr-1.5 text-signal-success" />
+                    <Download className="w-3.5 h-3.5 mr-1.5 text-[#00C853]" />
                     Download Binary Package
                   </a>
                 )}
               </div>
             ) : (
-              <div className="text-[11px] text-text-muted italic">
+              <div className="text-[12px] text-slate-500 dark:text-slate-400 italic">
                 Artifact pending compilation.
               </div>
             )}
           </div>
 
           {/* Git Commit Card */}
-          <div className="border border-border bg-panel p-4">
-            <h4 className="text-xs font-mono uppercase text-text-muted mb-3 flex items-center gap-1.5">
-              <GitCommit className="w-3.5 h-3.5" />
+          <div className="light-card p-6">
+            <h4 className="text-[12px] font-bold font-sans uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-3 flex items-center gap-1.5">
+              <GitCommit className="w-4 h-4 text-[#0071E3]" />
               Git Source
             </h4>
-            <div className="text-[12px] space-y-1.5 text-text-muted">
+            <div className="text-[12.5px] space-y-2 text-slate-600 dark:text-slate-300">
               <div>
-                <span className="text-text-faint">Repo: </span>
-                <span className="text-text font-mono text-[11px]">{release.repositoryId}</span>
+                <span className="text-slate-400 dark:text-slate-500">Repo: </span>
+                <span className="text-slate-900 dark:text-slate-100 font-mono text-[12px] font-semibold">{release.repositoryId}</span>
               </div>
               <div>
-                <span className="text-text-faint">Branch: </span>
-                <span className="text-text font-mono text-[11px]">{release.branch}</span>
+                <span className="text-slate-400 dark:text-slate-500">Branch: </span>
+                <span className="text-slate-900 dark:text-slate-100 font-mono text-[12px] font-semibold">{release.branch}</span>
               </div>
               {release.commitSha && (
                 <div>
-                  <span className="text-text-faint">Commit: </span>
-                  <span className="text-text font-mono text-[11px]">{release.commitSha}</span>
+                  <span className="text-slate-400 dark:text-slate-500">Commit: </span>
+                  <span className="text-blue-600 dark:text-blue-400 font-mono text-[12px]">{release.commitSha}</span>
                 </div>
               )}
               {release.commitAuthor && (
                 <div>
-                  <span className="text-text-faint">Author: </span>
-                  <span className="text-text">{release.commitAuthor}</span>
+                  <span className="text-slate-400 dark:text-slate-500">Author: </span>
+                  <span className="text-slate-900 dark:text-slate-100 font-medium">{release.commitAuthor}</span>
                 </div>
               )}
             </div>
@@ -602,61 +602,61 @@ export default function ReleaseDetailPage({
       </div>
 
       {/* ── Policy & Release Readiness Gates ───────────────────────── */}
-      <div className="border border-border bg-panel p-4 mb-6">
-        <h3 className="text-xs font-mono uppercase text-text-muted mb-3 flex items-center gap-1.5">
-          <Shield className="w-3.5 h-3.5 text-signal-info" />
+      <div className="light-card p-6 mb-6">
+        <h3 className="text-[13px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-4 flex items-center gap-1.5 font-sans">
+          <Shield className="w-4 h-4 text-[#0071E3]" />
           Release Policy & Store Readiness Gates
         </h3>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="p-3 border border-border bg-panel-raised/40 rounded">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="p-3.5 border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 rounded-xl">
             <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[11px] font-mono uppercase text-text-muted">1. Development Gate</span>
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-signal-success/10 text-signal-success border border-signal-success/30">
+              <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 font-mono">1. Development Gate</span>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 font-bold">
                 ALLOWED
               </span>
             </div>
-            <div className="text-[11px] text-text font-medium">Local Compilation</div>
-            <p className="text-[10px] text-text-muted mt-1 leading-relaxed">
+            <div className="text-[12px] text-slate-900 dark:text-slate-100 font-bold">Local Compilation</div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
               Source code, build manifests, and local developer toolchain are valid.
             </p>
           </div>
 
-          <div className="p-3 border border-border bg-panel-raised/40 rounded">
+          <div className="p-3.5 border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 rounded-xl">
             <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[11px] font-mono uppercase text-text-muted">2. Testing Gate</span>
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-signal-success/10 text-signal-success border border-signal-success/30">
+              <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 font-mono">2. Testing Gate</span>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 font-bold">
                 ALLOWED
               </span>
             </div>
-            <div className="text-[11px] text-text font-medium">Internal & TestFlight</div>
-            <p className="text-[10px] text-text-muted mt-1 leading-relaxed">
+            <div className="text-[12px] text-slate-900 dark:text-slate-100 font-bold">Internal & TestFlight</div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
               Verified package identifier and code signing. Eligible for tester distribution.
             </p>
           </div>
 
-          <div className="p-3 border border-border bg-panel-raised/40 rounded">
+          <div className="p-3.5 border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 rounded-xl">
             <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[11px] font-mono uppercase text-text-muted">3. Store Submission</span>
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-signal-warning/10 text-signal-warning border border-signal-warning/30">
+              <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 font-mono">3. Store Submission</span>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800 font-bold">
                 WARNING
               </span>
             </div>
-            <div className="text-[11px] text-text font-medium">Review Preparation</div>
-            <p className="text-[10px] text-text-muted mt-1 leading-relaxed">
+            <div className="text-[12px] text-slate-900 dark:text-slate-100 font-bold">Review Preparation</div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
               External beta review requires active Privacy Policy URL and app descriptions.
             </p>
           </div>
 
-          <div className="p-3 border border-border bg-panel-raised/40 rounded">
+          <div className="p-3.5 border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 rounded-xl">
             <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[11px] font-mono uppercase text-text-muted">4. Production Gate</span>
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-signal-warning/10 text-signal-warning border border-signal-warning/30">
+              <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 font-mono">4. Production Gate</span>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800 font-bold">
                 BLOCKED
               </span>
             </div>
-            <div className="text-[11px] text-text font-medium">Public Store Rollout</div>
-            <p className="text-[10px] text-signal-warning mt-1 leading-relaxed">
+            <div className="text-[12px] text-slate-900 dark:text-slate-100 font-bold">Public Store Rollout</div>
+            <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1 leading-relaxed font-medium">
               Missing required production information. You may continue with build/testing.
             </p>
           </div>
@@ -664,39 +664,39 @@ export default function ReleaseDetailPage({
       </div>
 
       {/* ── Audit Trail ──────────────────────────────────────────────── */}
-      <div className="border border-border bg-panel p-4">
-        <h3 className="text-xs font-mono uppercase text-text-muted mb-3 flex items-center gap-1.5">
-          <Clock className="w-3.5 h-3.5" />
+      <div className="light-card p-6">
+        <h3 className="text-[13px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-4 flex items-center gap-1.5 font-sans">
+          <Clock className="w-4 h-4 text-slate-500" />
           Release Audit History
         </h3>
 
-        <div className="divide-y divide-border border border-border">
+        <div className="divide-y divide-slate-100 dark:divide-slate-800 -mx-6">
           {release.auditLogs && release.auditLogs.length > 0 ? (
             release.auditLogs.map((audit) => (
               <div
                 key={audit.id}
-                className="px-3.5 py-2.5 flex items-center justify-between text-xs hover:bg-panel-raised/30 transition-colors"
+                className="px-6 py-3.5 flex items-center justify-between text-xs hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
               >
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="font-medium text-text">{audit.action}</span>
-                    <span className="text-[10px] font-mono px-1.5 py-0.2 border border-border bg-panel-raised rounded text-text-muted">
+                    <span className="font-bold text-slate-800 dark:text-slate-200 font-sans">{audit.action}</span>
+                    <span className="text-[10px] font-mono px-2 py-0.5 border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 rounded text-slate-600 dark:text-slate-400 font-semibold">
                       {audit.actor}
                     </span>
                   </div>
                   {audit.details && (
-                    <div className="text-[11px] text-text-muted mt-0.5 font-mono">
+                    <div className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono">
                       {audit.details}
                     </div>
                   )}
                 </div>
-                <div className="text-[10px] font-mono text-text-faint">
+                <div className="text-[11px] font-mono text-slate-400 dark:text-slate-500">
                   {new Date(audit.timestamp).toLocaleTimeString()}
                 </div>
               </div>
             ))
           ) : (
-            <div className="p-4 text-center text-text-faint text-xs">No audit events logged.</div>
+            <div className="p-6 text-center text-slate-500 dark:text-slate-400 text-xs">No audit events logged.</div>
           )}
         </div>
       </div>

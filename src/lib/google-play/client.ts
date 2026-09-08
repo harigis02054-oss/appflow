@@ -1,4 +1,5 @@
 import fs from "fs";
+import path from "path";
 import crypto from "crypto";
 
 export interface ServiceAccountKey {
@@ -48,7 +49,45 @@ export function getServiceAccount(): ServiceAccountKey | null {
     }
   }
 
-  const jsonPath = process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH;
+  let jsonPath = process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH;
+
+  // If path doesn't exist, try reading directly from .env.local on disk
+  if (!jsonPath || !fs.existsSync(jsonPath.trim())) {
+    try {
+      const envLocalPath = path.join(process.cwd(), ".env.local");
+      if (fs.existsSync(envLocalPath)) {
+        const rawEnv = fs.readFileSync(envLocalPath, "utf-8");
+        for (const line of rawEnv.split("\n")) {
+          const trimmed = line.trim();
+          if (trimmed.startsWith("GOOGLE_SERVICE_ACCOUNT_JSON_PATH=")) {
+            const rawVal = trimmed.slice("GOOGLE_SERVICE_ACCOUNT_JSON_PATH=".length).trim().replace(/^["']|["']$/g, "");
+            if (rawVal && fs.existsSync(rawVal)) {
+              jsonPath = rawVal;
+              process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH = rawVal;
+              break;
+            }
+          }
+        }
+      }
+    } catch {}
+  }
+
+  // Fallback candidate locations in case working directory shifted
+  if (!jsonPath || !fs.existsSync(jsonPath.trim())) {
+    const candidatePaths = [
+      path.join(process.cwd(), "../API_Keys/play-store-cicd-507904-1607efd3155d.json"),
+      "/Users/madan.r/Desktop/Done/CI:CD Automation/API_Keys/play-store-cicd-507904-1607efd3155d.json",
+      "/Users/madan.r/Downloads/play-store-cicd-507904-1607efd3155d.json",
+    ];
+    for (const cp of candidatePaths) {
+      if (fs.existsSync(cp)) {
+        jsonPath = cp;
+        process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH = cp;
+        break;
+      }
+    }
+  }
+
   if (jsonPath && fs.existsSync(jsonPath.trim())) {
     try {
       const raw = fs.readFileSync(jsonPath.trim(), "utf-8");

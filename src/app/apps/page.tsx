@@ -6,6 +6,7 @@ import { PageShell } from "@/components/PageShell";
 import { EmptyState, Button, ReadinessBar } from "@/components/ui";
 import { getApps } from "@/lib/storage/apps";
 import type { AppRecord } from "@/lib/types";
+import { Plus, Boxes, ChevronRight } from "lucide-react";
 
 export default function AppsPage() {
   const [apps, setApps] = useState<AppRecord[]>([]);
@@ -16,59 +17,79 @@ export default function AppsPage() {
 
   return (
     <PageShell
-      title="Apps"
-      description="Every application AppFlow is tracking, with its release readiness."
+      title="Applications"
+      description="Every application AppFlow is tracking, with release readiness and store configurations."
       actions={
         <Link href="/apps/new">
-          <Button>+ Add application</Button>
+          <Button variant="primary" size="sm">
+            <Plus className="w-3.5 h-3.5" />
+            <span>Register Application</span>
+          </Button>
         </Link>
       }
     >
       {apps.length === 0 ? (
         <EmptyState
+          icon={<Boxes className="w-8 h-8" />}
           title="No applications yet"
-          description="Connect a GitHub repository to detect its project type and start tracking builds and releases."
+          description="Connect a GitHub repository to detect its project type and start tracking automated builds and store releases."
           action={
             <Link href="/apps/new">
-              <Button>+ Add application</Button>
+              <Button variant="primary">
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Application</span>
+              </Button>
             </Link>
           }
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {apps.map((app) => (
             <Link
               key={app.id}
               href={`/apps/${app.id}`}
-              className="border border-border bg-panel p-4 hover:border-border-strong transition-colors"
+              className="light-card p-5 group flex flex-col justify-between"
             >
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-[14px] text-text font-medium">
-                  {app.name}
-                </span>
-                <span className="text-[12px] mono text-text-muted">
-                  v{app.version}
-                </span>
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[15px] font-bold text-slate-900 dark:text-slate-100 group-hover:text-[#0071E3] transition-colors font-sans">
+                    {app.name}
+                  </span>
+                  <span className="text-[12px] mono font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
+                    v{app.version}
+                  </span>
+                </div>
+                <div className="text-[12px] text-slate-500 dark:text-slate-400 mono mb-4 flex items-center justify-between">
+                  <span className="truncate">{app.repositoryId}</span>
+                  {(app.androidPackage || app.iosBundleId) && (
+                    <span className="badge badge-idle text-[10px] mono">
+                      {app.androidPackage || app.iosBundleId}
+                    </span>
+                  )}
+                </div>
               </div>
-              <div className="text-[12px] text-text-faint mono mb-3">
-                {app.repositoryId}
-              </div>
+
               {app.analysis && (
-                <div className="space-y-2">
+                <div className="space-y-2.5 pt-3 border-t border-slate-100 dark:border-[#222734]">
                   {app.analysis.hasAndroid && (
                     <ReadinessBar
-                      label="Android"
+                      label="Android Readiness"
                       pct={app.analysis.androidReadinessPct}
                     />
                   )}
                   {app.analysis.hasIOS && (
                     <ReadinessBar
-                      label="iOS"
+                      label="iOS Readiness"
                       pct={app.analysis.iosReadinessPct}
                     />
                   )}
                 </div>
               )}
+
+              <div className="mt-4 pt-3 border-t border-slate-100 dark:border-[#222734] flex items-center justify-between text-[12px] text-[#0071E3] font-semibold">
+                <span>View app pipelines</span>
+                <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+              </div>
             </Link>
           ))}
         </div>

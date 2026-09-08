@@ -55,3 +55,5 @@ next-env.d.ts
 *.key
 *.keychain
 *.keychain-db
+*.jks
+*.keystore
