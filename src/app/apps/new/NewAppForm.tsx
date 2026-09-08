@@ -22,7 +22,7 @@ export default function NewAppForm() {
 
   function parseRepo(input: string): { owner: string; repo: string; fullName: string } | null {
     if (!input) return null;
-    let clean = input.trim();
+    let clean = input.trim().replace(/[—–]/g, "-");
     clean = clean.replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "");
     clean = clean.replace(/^git@github\.com:/i, "");
     clean = clean.replace(/\.git$/i, "").replace(/\/+$/, "");
