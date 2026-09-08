@@ -220,9 +220,14 @@ export function updateEnvVariables(updates: Record<string, string | null>): void
     }
   }
 
-  fs.writeFileSync(ENV_LOCAL_PATH, newLines.join("\n").trim() + "\n", {
-    mode: 0o600, // Secure read/write only for owner
-  });
+  try {
+    fs.writeFileSync(ENV_LOCAL_PATH, newLines.join("\n").trim() + "\n", {
+      mode: 0o600, // Secure read/write only for owner
+    });
+  } catch (err) {
+    // In serverless environments (like Vercel), the filesystem is read-only.
+    // process.env remains updated in-memory for the runtime instance.
+  }
 }
 
 /**
