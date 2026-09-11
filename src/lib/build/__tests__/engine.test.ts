@@ -25,11 +25,11 @@ beforeAll(() => {
 
 describe("Build Engine Integration: Non-Android Repository Blocked Behavior", () => {
   it("transitions to 'blocked' status (not 'success') when repo lacks android/ directory (Finding #11, #14)", async () => {
-    // harigis02054-oss/hari1234 on main branch is a web project with no android/ folder
+    // Hari9885/web-data-toolkit on main branch is a web project with no android/ folder
     const build = await runAndroidBuildPipeline({
       appId: "test_web_app",
       appName: "Non Android App",
-      repositoryId: "harigis02054-oss/hari1234",
+      repositoryId: "Hari9885/web-data-toolkit",
       branch: "main",
       platform: "android",
       buildMode: "release-aab",
