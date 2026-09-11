@@ -38,7 +38,10 @@ export async function runConfigCommand(
     }
 
     const updates: Record<string, string> = {};
-    if (key === "api-url" || key === "apiUrl") updates.apiUrl = val;
+    if (key === "api-url" || key === "apiUrl") {
+      updates.apiUrl = val;
+      updates.mode = "remote";
+    }
     else if (key === "github-token" || key === "githubToken") updates.githubToken = val;
     else if (key === "vault-token" || key === "vaultToken") updates.vaultToken = val;
     else if (key === "mode") updates.mode = val;

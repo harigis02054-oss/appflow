@@ -61,8 +61,11 @@ export class AppFlowClient {
     if (options?.apiUrl) {
       this.config.apiUrl = options.apiUrl;
       this.isRemote = true;
+    } else if (options?.mode) {
+      this.isRemote = options.mode === "remote";
     } else {
-      this.isRemote = options?.mode === "remote" || Boolean(this.config.apiUrl && this.config.mode === "remote");
+      // If apiUrl is set or mode is remote, connect remotely; otherwise local direct
+      this.isRemote = this.config.mode === "remote" || Boolean(this.config.apiUrl);
     }
   }
 

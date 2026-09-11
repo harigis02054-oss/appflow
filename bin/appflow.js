@@ -3253,8 +3253,10 @@ var AppFlowClient = class {
     if (options?.apiUrl) {
       this.config.apiUrl = options.apiUrl;
       this.isRemote = true;
+    } else if (options?.mode) {
+      this.isRemote = options.mode === "remote";
     } else {
-      this.isRemote = options?.mode === "remote" || Boolean(this.config.apiUrl && this.config.mode === "remote");
+      this.isRemote = this.config.mode === "remote" || Boolean(this.config.apiUrl);
     }
   }
   // --- DOCTOR & CREDENTIALS ---
@@ -3990,8 +3992,10 @@ ${colors.bold}${colors.brightCyan}=== AppFlow CLI Configuration ===${colors.rese
       process.exit(1);
     }
     const updates = {};
-    if (key === "api-url" || key === "apiUrl") updates.apiUrl = val;
-    else if (key === "github-token" || key === "githubToken") updates.githubToken = val;
+    if (key === "api-url" || key === "apiUrl") {
+      updates.apiUrl = val;
+      updates.mode = "remote";
+    } else if (key === "github-token" || key === "githubToken") updates.githubToken = val;
     else if (key === "vault-token" || key === "vaultToken") updates.vaultToken = val;
     else if (key === "mode") updates.mode = val;
     else {
