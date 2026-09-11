@@ -723,7 +723,7 @@ async function executeBuildPipeline(buildId: string, params: StartBuildParams) {
           }
         } catch {}
 
-        const apiKeysDir = "/Users/madan.r/Desktop/API_Keys";
+        const apiKeysDir = path.join(os.homedir(), "Desktop/API_Keys");
         const workspaceEmbedded = path.join(workspaceDir, "ios/embedded.mobileprovision");
 
         if (fs.existsSync(workspaceEmbedded)) {
@@ -767,7 +767,7 @@ async function executeBuildPipeline(buildId: string, params: StartBuildParams) {
         // Auto-sign bundle if codesigning identity is available
         try {
           // Unlock headless CI keychain if present
-          const homeDir = process.env.HOME || "/Users/madan.r";
+          const homeDir = process.env.HOME || os.homedir();
           const keychainDb = path.join(homeDir, "Library/Keychains/appflow.keychain-db");
           if (fs.existsSync(keychainDb)) {
             try {

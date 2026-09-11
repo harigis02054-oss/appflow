@@ -85,19 +85,19 @@ export default function SettingsPage() {
             <div className="flex items-center justify-between">
               <span className="text-slate-500 dark:text-slate-400 font-medium">Supabase Project:</span>
               <span className="mono font-bold text-slate-900 dark:text-white">
-                {supabaseStatus?.projectRef || "pvphbvvnkwdnfljqtyas"}
+                {supabaseStatus?.projectRef || "Not configured"}
               </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-slate-500 dark:text-slate-400 font-medium">PostgREST URL:</span>
               <span className="mono text-slate-700 dark:text-slate-300">
-                {supabaseStatus?.url || "https://pvphbvvnkwdnfljqtyas.supabase.co"}
+                {supabaseStatus?.url || "Not configured"}
               </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-slate-500 dark:text-slate-400 font-medium">Database Schema:</span>
               <a
-                href="https://supabase.com/dashboard/project/pvphbvvnkwdnfljqtyas/sql/new"
+                href={supabaseStatus?.projectRef ? `https://supabase.com/dashboard/project/${supabaseStatus.projectRef}/sql/new` : "https://supabase.com/dashboard"}
                 target="_blank"
                 rel="noreferrer"
                 className="text-[#0071E3] dark:text-blue-400 font-semibold hover:underline flex items-center gap-1"

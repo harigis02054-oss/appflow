@@ -33,20 +33,20 @@ describe("Build Security & Sanitization Guards", () => {
   });
 
   describe("isPathContained (Boundary-Aware Traversal Check)", () => {
-    const baseDir = "/Users/madan.r/Desktop/appflow/.builds";
+    const baseDir = "/var/appflow/.builds";
 
     it("accepts canonical descendant paths", () => {
-      expect(isPathContained(baseDir, "/Users/madan.r/Desktop/appflow/.builds/build_1/artifact")).toBe(true);
-      expect(isPathContained(baseDir, "/Users/madan.r/Desktop/appflow/.builds/build_2/logs.jsonl")).toBe(true);
+      expect(isPathContained(baseDir, "/var/appflow/.builds/build_1/artifact")).toBe(true);
+      expect(isPathContained(baseDir, "/var/appflow/.builds/build_2/logs.jsonl")).toBe(true);
     });
 
     it("rejects sibling prefix confusion attacks (e.g. .builds-evil)", () => {
-      expect(isPathContained(baseDir, "/Users/madan.r/Desktop/appflow/.builds-evil/payload")).toBe(false);
-      expect(isPathContained(baseDir, "/Users/madan.r/Desktop/appflow/.builds_attacker")).toBe(false);
+      expect(isPathContained(baseDir, "/var/appflow/.builds-evil/payload")).toBe(false);
+      expect(isPathContained(baseDir, "/var/appflow/.builds_attacker")).toBe(false);
     });
 
     it("rejects parent directory traversal", () => {
-      expect(isPathContained(baseDir, "/Users/madan.r/Desktop/appflow/src/engine.ts")).toBe(false);
+      expect(isPathContained(baseDir, "/var/appflow/src/engine.ts")).toBe(false);
       expect(isPathContained(baseDir, "/etc/passwd")).toBe(false);
     });
   });

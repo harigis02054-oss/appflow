@@ -62,16 +62,23 @@ function getServiceAccount() {
     }
   }
   if (!jsonPath || !import_fs8.default.existsSync(jsonPath.trim())) {
-    const candidatePaths = [
-      import_path8.default.join(process.cwd(), "../API_Keys/play-store-cicd-507904-1607efd3155d.json"),
-      "/Users/madan.r/Desktop/Done/CI:CD Automation/API_Keys/play-store-cicd-507904-1607efd3155d.json",
-      "/Users/madan.r/Downloads/play-store-cicd-507904-1607efd3155d.json"
+    const candidateDirs = [
+      import_path8.default.join(process.cwd(), "../API_Keys"),
+      import_path8.default.join(process.cwd(), "API_Keys")
     ];
-    for (const cp of candidatePaths) {
-      if (import_fs8.default.existsSync(cp)) {
-        jsonPath = cp;
-        process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH = cp;
-        break;
+    for (const dir of candidateDirs) {
+      if (import_fs8.default.existsSync(dir)) {
+        try {
+          const files = import_fs8.default.readdirSync(dir);
+          const saFile = files.find((f) => f.endsWith(".json") && (f.includes("play") || f.includes("service") || f.includes("google")));
+          if (saFile) {
+            const foundPath = import_path8.default.join(dir, saFile);
+            jsonPath = foundPath;
+            process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH = foundPath;
+            break;
+          }
+        } catch {
+        }
       }
     }
   }
@@ -1160,17 +1167,21 @@ function syncEnvFromDisk() {
   }
   const defaultKeysDir = import_path9.default.join(process.cwd(), "../API_Keys");
   if (import_fs9.default.existsSync(defaultKeysDir)) {
-    if (!process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH || !import_fs9.default.existsSync(process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH)) {
-      const saPath = import_path9.default.join(defaultKeysDir, "play-store-cicd-507904-1607efd3155d.json");
-      if (import_fs9.default.existsSync(saPath)) process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH = saPath;
-    }
-    if (!process.env.ANDROID_KEYSTORE_PATH || !import_fs9.default.existsSync(process.env.ANDROID_KEYSTORE_PATH)) {
-      const ksPath = import_path9.default.join(defaultKeysDir, "upload-keystore.jks");
-      if (import_fs9.default.existsSync(ksPath)) process.env.ANDROID_KEYSTORE_PATH = ksPath;
-    }
-    if (!process.env.APPLE_PRIVATE_KEY_PATH || !import_fs9.default.existsSync(process.env.APPLE_PRIVATE_KEY_PATH)) {
-      const apPath = import_path9.default.join(defaultKeysDir, "AuthKey_QUPSS33SW7.p8");
-      if (import_fs9.default.existsSync(apPath)) process.env.APPLE_PRIVATE_KEY_PATH = apPath;
+    try {
+      const files = import_fs9.default.readdirSync(defaultKeysDir);
+      if (!process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH || !import_fs9.default.existsSync(process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH)) {
+        const saFile = files.find((f) => f.endsWith(".json") && (f.includes("play") || f.includes("service") || f.includes("google")));
+        if (saFile) process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH = import_path9.default.join(defaultKeysDir, saFile);
+      }
+      if (!process.env.ANDROID_KEYSTORE_PATH || !import_fs9.default.existsSync(process.env.ANDROID_KEYSTORE_PATH)) {
+        const ksFile = files.find((f) => f.endsWith(".jks") || f.endsWith(".keystore"));
+        if (ksFile) process.env.ANDROID_KEYSTORE_PATH = import_path9.default.join(defaultKeysDir, ksFile);
+      }
+      if (!process.env.APPLE_PRIVATE_KEY_PATH || !import_fs9.default.existsSync(process.env.APPLE_PRIVATE_KEY_PATH)) {
+        const p8File = files.find((f) => f.endsWith(".p8"));
+        if (p8File) process.env.APPLE_PRIVATE_KEY_PATH = import_path9.default.join(defaultKeysDir, p8File);
+      }
+    } catch {
     }
   }
 }
@@ -2405,7 +2416,7 @@ async function executeBuildPipeline(buildId, params) {
           }
         } catch {
         }
-        const apiKeysDir = "/Users/madan.r/Desktop/API_Keys";
+        const apiKeysDir = import_path13.default.join(os.homedir(), "Desktop/API_Keys");
         const workspaceEmbedded = import_path13.default.join(workspaceDir, "ios/embedded.mobileprovision");
         if (import_fs14.default.existsSync(workspaceEmbedded)) {
           foundProfile = workspaceEmbedded;
@@ -2444,7 +2455,7 @@ async function executeBuildPipeline(buildId, params) {
           }
         }
         try {
-          const homeDir = process.env.HOME || "/Users/madan.r";
+          const homeDir = process.env.HOME || os.homedir();
           const keychainDb = import_path13.default.join(homeDir, "Library/Keychains/appflow.keychain-db");
           if (import_fs14.default.existsSync(keychainDb)) {
             try {

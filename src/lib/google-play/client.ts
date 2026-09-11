@@ -74,16 +74,22 @@ export function getServiceAccount(): ServiceAccountKey | null {
 
   // Fallback candidate locations in case working directory shifted
   if (!jsonPath || !fs.existsSync(jsonPath.trim())) {
-    const candidatePaths = [
-      path.join(process.cwd(), "../API_Keys/play-store-cicd-507904-1607efd3155d.json"),
-      "/Users/madan.r/Desktop/Done/CI:CD Automation/API_Keys/play-store-cicd-507904-1607efd3155d.json",
-      "/Users/madan.r/Downloads/play-store-cicd-507904-1607efd3155d.json",
+    const candidateDirs = [
+      path.join(process.cwd(), "../API_Keys"),
+      path.join(process.cwd(), "API_Keys"),
     ];
-    for (const cp of candidatePaths) {
-      if (fs.existsSync(cp)) {
-        jsonPath = cp;
-        process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH = cp;
-        break;
+    for (const dir of candidateDirs) {
+      if (fs.existsSync(dir)) {
+        try {
+          const files = fs.readdirSync(dir);
+          const saFile = files.find((f) => f.endsWith(".json") && (f.includes("play") || f.includes("service") || f.includes("google")));
+          if (saFile) {
+            const foundPath = path.join(dir, saFile);
+            jsonPath = foundPath;
+            process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH = foundPath;
+            break;
+          }
+        } catch {}
       }
     }
   }

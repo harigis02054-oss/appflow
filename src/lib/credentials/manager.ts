@@ -155,18 +155,21 @@ export function syncEnvFromDisk(): void {
   // Auto-discover keys in adjacent API_Keys directory if paths are missing or broken
   const defaultKeysDir = path.join(process.cwd(), "../API_Keys");
   if (fs.existsSync(defaultKeysDir)) {
-    if (!process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH || !fs.existsSync(process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH)) {
-      const saPath = path.join(defaultKeysDir, "play-store-cicd-507904-1607efd3155d.json");
-      if (fs.existsSync(saPath)) process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH = saPath;
-    }
-    if (!process.env.ANDROID_KEYSTORE_PATH || !fs.existsSync(process.env.ANDROID_KEYSTORE_PATH)) {
-      const ksPath = path.join(defaultKeysDir, "upload-keystore.jks");
-      if (fs.existsSync(ksPath)) process.env.ANDROID_KEYSTORE_PATH = ksPath;
-    }
-    if (!process.env.APPLE_PRIVATE_KEY_PATH || !fs.existsSync(process.env.APPLE_PRIVATE_KEY_PATH)) {
-      const apPath = path.join(defaultKeysDir, "AuthKey_QUPSS33SW7.p8");
-      if (fs.existsSync(apPath)) process.env.APPLE_PRIVATE_KEY_PATH = apPath;
-    }
+    try {
+      const files = fs.readdirSync(defaultKeysDir);
+      if (!process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH || !fs.existsSync(process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH)) {
+        const saFile = files.find((f) => f.endsWith(".json") && (f.includes("play") || f.includes("service") || f.includes("google")));
+        if (saFile) process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH = path.join(defaultKeysDir, saFile);
+      }
+      if (!process.env.ANDROID_KEYSTORE_PATH || !fs.existsSync(process.env.ANDROID_KEYSTORE_PATH)) {
+        const ksFile = files.find((f) => f.endsWith(".jks") || f.endsWith(".keystore"));
+        if (ksFile) process.env.ANDROID_KEYSTORE_PATH = path.join(defaultKeysDir, ksFile);
+      }
+      if (!process.env.APPLE_PRIVATE_KEY_PATH || !fs.existsSync(process.env.APPLE_PRIVATE_KEY_PATH)) {
+        const p8File = files.find((f) => f.endsWith(".p8"));
+        if (p8File) process.env.APPLE_PRIVATE_KEY_PATH = path.join(defaultKeysDir, p8File);
+      }
+    } catch {}
   }
 }
 
