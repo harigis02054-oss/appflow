@@ -75,10 +75,59 @@ npm test
 ```
 
 ```text
- Test Files  15 passed (15)
-      Tests  90 passed (90)
-   Duration  2.9s (100% passing)
+ Test Files  16 passed (16)
+      Tests  98 passed (98)
+   Duration  5.1s (100% passing)
 ```
+
+---
+
+## AppFlow CLI (`appflow` / `appflow-cli`)
+
+AppFlow includes a terminal CLI tool for interacting with apps, builds, releases, toolchain preflight checks, and repositories directly from your terminal or CI/CD pipelines.
+
+### Global Installation / Linking
+```bash
+# Link globally so 'appflow' and 'appflow-cli' commands are available system-wide:
+npm link
+
+# Verify installation:
+appflow --version
+appflow-cli --version
+```
+
+### Or Run via Project Scripts
+```bash
+npm run cli -- doctor
+./bin/appflow.js apps list
+```
+
+### CLI Command Reference
+
+| Command | Description | Example |
+|---|---|---|
+| `appflow doctor` | Inspects system toolchains (Node, Java, Android SDK, Flutter, Xcode, CocoaPods) & credentials readiness | `appflow doctor` |
+| `appflow apps list` | Lists all registered mobile applications | `appflow apps list` |
+| `appflow apps get <id>` | Displays deep application metadata and store linkages | `appflow apps get haricalci` |
+| `appflow apps create` | Registers a new app with name, repo, package ID | `appflow apps create --name "MyApp" --repo "org/app"` |
+| `appflow builds list` | Displays build history, platform, status, and duration | `appflow builds list` |
+| `appflow builds get <id>` | Shows detailed build status, artifacts, and summary | `appflow builds get build_123` |
+| `appflow builds trigger <app>` | Queues and starts a native build for an application | `appflow builds trigger haricalci --platform android` |
+| `appflow builds logs <id>` | Outputs formatted build logs with timestamps and steps | `appflow builds logs build_1788762594188_emt5v` |
+| `appflow releases list` | Lists all 11-stage automated release pipelines | `appflow releases list` |
+| `appflow releases get <id>` | Displays the state of each pipeline stage | `appflow releases get rel_123` |
+| `appflow releases trigger <app>` | Starts a new release pipeline | `appflow releases trigger haricalci --track internal-testing` |
+| `appflow releases advance <id>` | Advances a release to the build/testing stage | `appflow releases advance rel_123` |
+| `appflow releases audit <id>` | Shows immutable audit log trail for a release | `appflow releases audit rel_123` |
+| `appflow repo analyze <owner/repo>` | Performs deep mobile repo analysis for native configs | `appflow repo analyze harigis02054-oss/haricalci` |
+| `appflow config show` | Displays active CLI configuration | `appflow config show` |
+| `appflow config set <key> <val>` | Sets CLI settings (e.g. `api-url`, `mode`, `github-token`) | `appflow config set api-url http://localhost:3000` |
+
+### Global Flags
+- `--json`: Outputs clean JSON suitable for piping into `jq` or CI automation.
+- `--url <url>`: Connects to a remote or local AppFlow server instance (e.g., `https://appflow8-9.vercel.app` or `http://localhost:3000`).
+- `--mode <local|remote>`: Switch between local direct store access and remote HTTP API.
+- `-h, --help`: Displays help banner and command documentation.
 
 ---
 

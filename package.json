@@ -2,12 +2,18 @@
   "name": "appflow",
   "version": "0.1.0",
   "private": true,
+  "bin": {
+    "appflow": "./bin/appflow.js",
+    "appflow-cli": "./bin/appflow.js"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:cli": "./node_modules/.bin/esbuild src/cli/index.ts --bundle --platform=node --target=node20 --outfile=bin/appflow.js --banner:js='#!/usr/bin/env node' --external:esbuild",
+    "cli": "node ./bin/appflow.js",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run"
+    "test": "./node_modules/.bin/vitest run --no-file-parallelism"
   },
   "dependencies": {
     "lucide-react": "^1.41.0",
@@ -20,6 +26,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "esbuild": "^0.25.0",
     "eslint": "^9",
     "eslint-config-next": "16.3.4",
     "tailwindcss": "^4",
