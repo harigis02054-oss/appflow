@@ -6,6 +6,9 @@
     "appflow": "./bin/appflow.js",
     "appflow-cli": "./bin/appflow.js"
   },
+  "files": [
+    "bin"
+  ],
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -13,7 +16,8 @@
     "cli": "node ./bin/appflow.js",
     "start": "next start",
     "lint": "eslint",
-    "test": "./node_modules/.bin/vitest run --no-file-parallelism"
+    "test": "./node_modules/.bin/vitest run --no-file-parallelism",
+    "prepare": "exit 0"
   },
   "dependencies": {},
   "devDependencies": {
