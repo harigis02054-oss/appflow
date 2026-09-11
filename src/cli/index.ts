@@ -155,7 +155,10 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
   }
 }
 
-// If invoked directly from node
-if (typeof require !== "undefined" && require.main === module) {
-  main();
+// Always execute when run as CLI binary (bypasses require.main issues on newer Node versions)
+if (!process.env.VITEST) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
 }

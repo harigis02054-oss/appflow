@@ -4141,8 +4141,11 @@ ${colors.brightRed}\u2716 Error: ${msg}${colors.reset}
     process.exit(1);
   }
 }
-if (typeof require !== "undefined" && require.main === module) {
-  main();
+if (!process.env.VITEST) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
 }
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
