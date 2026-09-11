@@ -86,20 +86,27 @@ npm test
 
 AppFlow includes a terminal CLI tool for interacting with apps, builds, releases, toolchain preflight checks, and repositories directly from your terminal or CI/CD pipelines.
 
-### Global Installation / Linking
-```bash
-# Link globally so 'appflow' and 'appflow-cli' commands are available system-wide:
-npm link
+### Quick Run on Any Laptop (No Cloning Required)
 
-# Verify installation:
-appflow --version
-appflow-cli --version
+```bash
+# Option 1: Install globally (Recommended)
+npm install -g Hari9885/appflow
+
+# Now 'appflow' and 'appflow-cli' work anywhere:
+appflow doctor
+appflow apps list
+
+# Option 2: Run directly with npx without installing
+npx -y Hari9885/appflow doctor
 ```
 
-### Or Run via Project Scripts
+### Local Development / Linking
 ```bash
+# Inside cloned repo:
+npm link
+
+# Or run via project script:
 npm run cli -- doctor
-./bin/appflow.js apps list
 ```
 
 ### CLI Command Reference
