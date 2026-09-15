@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>AppFlow Mobile CI/CD & Release Automation Guide</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 14mm 14mm 14mm 14mm;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #0f172a;
+      line-height: 1.5;
+      font-size: 13px;
+      margin: 0;
+      padding: 0;
+      background: #ffffff;
+    }
+    .header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      color: #ffffff;
+      padding: 18px 20px;
+      border-radius: 10px;
+      margin-bottom: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .logo-title h1 {
+      font-size: 22px;
+      margin: 0 0 4px 0;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      color: #38bdf8;
+    }
+    .logo-title p {
+      margin: 0;
+      font-size: 12.5px;
+      color: #cbd5e1;
+      font-weight: 400;
+    }
+    .version-tag {
+      background: rgba(56, 189, 248, 0.15);
+      border: 1px solid #38bdf8;
+      color: #38bdf8;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    
+    .section-title {
+      font-size: 15px;
+      color: #0f172a;
+      margin: 18px 0 8px 0;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .step-pill {
+      background: #0284c7;
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 4px;
+      text-transform: uppercase;
+    }
+    
+    h3 {
+      font-size: 13px;
+      color: #334155;
+      margin: 10px 0 4px 0;
+      font-weight: 600;
+    }
+
+    p {
+      margin: 0 0 6px 0;
+      color: #334155;
+      font-size: 12.5px;
+    }
+
+    .callout {
+      background: #f0f9ff;
+      border-left: 4px solid #0284c7;
+      border-radius: 0 6px 6px 0;
+      padding: 8px 12px;
+      margin: 8px 0 12px 0;
+      font-size: 12px;
+      color: #0369a1;
+    }
+
+    pre {
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 9px 12px;
+      border-radius: 6px;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, Courier, monospace;
+      font-size: 11px;
+      line-height: 1.4;
+      margin: 6px 0 10px 0;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    code {
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, Courier, monospace;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 1px 4px;
+      border-radius: 3px;
+      font-size: 11.5px;
+    }
+    pre code {
+      background: transparent;
+      color: #f8fafc;
+      padding: 0;
+      font-size: 11px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 14px 0;
+      font-size: 12px;
+    }
+    th, td {
+      border: 1px solid #cbd5e1;
+      padding: 7px 9px;
+      text-align: left;
+    }
+    th {
+      background: #f1f5f9;
+      color: #0f172a;
+      font-weight: 700;
+    }
+    tr:nth-child(even) {
+      background: #f8fafc;
+    }
+
+    .page-break {
+      page-break-before: always;
+    }
+    .no-break {
+      page-break-inside: avoid;
+    }
+
+    .footer {
+      margin-top: 18px;
+      padding-top: 8px;
+      border-top: 1px solid #e2e8f0;
+      font-size: 10.5px;
+      color: #94a3b8;
+      display: flex;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="logo-title">
+      <h1>AppFlow CI/CD & Mobile Release Guide</h1>
+      <p>End-to-End Instructions: From CLI Installation to Google Play & Apple App Store Publishing</p>
+    </div>
+    <div>
+      <span class="version-tag">Production v1.0</span>
+    </div>
+  </div>
+
+  <div class="callout">
+    <strong>Quick Summary:</strong> AppFlow automates your entire mobile delivery pipeline. It inspects your Git repository, detects Android/iOS project settings, manages secure credentials, compiles signed production binaries (<code>.aab</code> and <code>.ipa</code>), and deploys directly to Google Play and Apple TestFlight.
+  </div>
+
+  <!-- STAGE 1 -->
+  <div class="no-break">
+    <div class="section-title">
+      <span class="step-pill">Stage 1</span>
+      <span>Download & Install AppFlow on Your Laptop</span>
+    </div>
+    <p>Run this single command in your Mac Terminal to install the standalone <code>appflow</code> CLI globally without needing to clone the source code:</p>
+    <pre><code>sudo curl -sSL https://raw.githubusercontent.com/Hari9885/appflow/main/bin/appflow.js -o /usr/local/bin/appflow && sudo chmod +x /usr/local/bin/appflow</code></pre>
+
+    <p>Run diagnostic checks to verify your local build environment (Node.js, Git, Java JDK, Android SDK, Xcode):</p>
+    <pre><code>appflow doctor</code></pre>
+
+    <p>Connect your CLI to your remote AppFlow server:</p>
+    <pre><code>appflow config set api-url https://appflow8-9.vercel.app</code></pre>
+  </div>
+
+  <!-- STAGE 2 -->
+  <div class="no-break">
+    <div class="section-title">
+      <span class="step-pill">Stage 2</span>
+      <span>Add Developer API Keys & Credentials</span>
+    </div>
+    <p>You can add your keys through the browser UI at <code>https://appflow8-9.vercel.app/settings</code> or directly from your Terminal using the API below:</p>
+
+    <h3>1. GitHub Access Token (For Cloning & Inspecting Repos)</h3>
+    <p>Generate a Personal Access Token on GitHub with <code>repo</code> scope, then save it:</p>
+    <pre><code>curl -X POST https://appflow8-9.vercel.app/api/credentials \
+  -H "Content-Type: application/json" \
+  -d '{"type":"github","data":{"token":"ghp_yourGithubPersonalAccessTokenHere"}}'</code></pre>
+
+    <h3>2. Google Play Service Account JSON (For Android Distribution)</h3>
+    <p>Download your service account key from Google Cloud / Google Play Console, then upload it:</p>
+    <pre><code>KEY_JSON=$(cat /path/to/service-account.json)
+curl -X POST https://appflow8-9.vercel.app/api/credentials \
+  -H "Content-Type: application/json" \
+  -d "{\"type\":\"google-play\",\"data\":{\"jsonContent\":$(echo "$KEY_JSON" | jq -Rs .)}}"</code></pre>
+
+    <h3>3. Apple App Store Connect API Key (For iOS Distribution)</h3>
+    <p>Download your <code>.p8</code> private key from App Store Connect (Users and Access &rarr; Integrations &rarr; App Store Connect API):</p>
+    <pre><code>P8_KEY=$(cat /path/to/AuthKey_XXXXXXXXXX.p8)
+curl -X POST https://appflow8-9.vercel.app/api/credentials \
+  -H "Content-Type: application/json" \
+  -d "{\"type\":\"apple\",\"data\":{\"issuerId\":\"YOUR_ISSUER_UUID\",\"keyId\":\"YOUR_KEY_ID\",\"privateKey\":$(echo "$P8_KEY" | jq -Rs .)}}"</code></pre>
+
+    <h3>4. Android Release Keystore (For APK/AAB Binary Signing)</h3>
+    <pre><code>curl -X POST https://appflow8-9.vercel.app/api/credentials \
+  -H "Content-Type: application/json" \
+  -d '{"type":"keystore","data":{"keystorePath":"/path/to/release.keystore","password":"your_password","alias":"your_alias","keyPassword":"your_password"}}'</code></pre>
+  </div>
+
+  <div class="page-break"></div>
+
+  <!-- STAGE 3 -->
+  <div class="no-break">
+    <div class="section-title">
+      <span class="step-pill">Stage 3</span>
+      <span>Source Retrieval & Framework Architecture Analysis</span>
+    </div>
+    <p>AppFlow scans your repository tree, detects Flutter, React Native, or Native platforms, and extracts your bundle identifiers:</p>
+    <pre><code># Analyze your GitHub repository
+appflow repo analyze Hari9885/your-app-repo</code></pre>
+
+    <p>Register your application in AppFlow:</p>
+    <pre><code>appflow apps create \
+  --name "My School App" \
+  --repo "Hari9885/your-app-repo" \
+  --android-package "com.example.myapp" \
+  --ios-bundle "com.example.myapp"</code></pre>
+
+    <p>List all registered apps to see your App ID:</p>
+    <pre><code>appflow apps list</code></pre>
+  </div>
+
+  <!-- STAGE 4 -->
+  <div class="no-break">
+    <div class="section-title">
+      <span class="step-pill">Stage 4</span>
+      <span>Triggering Sandboxed Builds (Compile & Sign)</span>
+    </div>
+    <p>Trigger an automated build. AppFlow checks out the branch, injects signing credentials, runs Gradle or Xcode, and produces signed release artifacts:</p>
+
+    <h3>Android Build (Produces signed .AAB for Google Play)</h3>
+    <pre><code>appflow builds trigger "My School App" --platform android --branch main --mode release-aab</code></pre>
+
+    <h3>iOS Build (Produces signed .IPA for TestFlight)</h3>
+    <pre><code>appflow builds trigger "My School App" --platform ios --branch main --mode release-ipa</code></pre>
+
+    <p>Check build status and inspect real-time compilation logs:</p>
+    <pre><code># View recent builds and status
+appflow builds list
+
+# Stream live terminal build logs
+appflow builds logs &lt;BUILD_ID&gt;</code></pre>
+  </div>
+
+  <!-- STAGE 5 -->
+  <div class="no-break">
+    <div class="section-title">
+      <span class="step-pill">Stage 5</span>
+      <span>Publishing to Google Play & Apple App Store</span>
+    </div>
+
+    <h3>Publish to Google Play (Android)</h3>
+    <p>Available tracks: <code>internal</code> (Internal Testing), <code>alpha</code> (Closed Testing), <code>beta</code> (Open Testing), <code>production</code>.</p>
+    <pre><code>curl -X POST https://appflow8-9.vercel.app/api/google-play/publish \
+  -H "Content-Type: application/json" \
+  -d '{
+    "buildId": "bld_your_android_build_id",
+    "packageName": "com.example.myapp",
+    "track": "internal",
+    "releaseNotes": "Automated release published via AppFlow CI/CD"
+  }'</code></pre>
+
+    <h3>Publish to Apple TestFlight / App Store (iOS)</h3>
+    <p>Available tracks: <code>testflight</code> (Beta Testers), <code>app-store</code> (Public App Store submission).</p>
+    <pre><code>curl -X POST https://appflow8-9.vercel.app/api/apple/publish \
+  -H "Content-Type: application/json" \
+  -d '{
+    "buildId": "bld_your_ios_build_id",
+    "appId": "app_your_app_id",
+    "track": "testflight"
+  }'</code></pre>
+  </div>
+
+  <!-- CHEAT SHEET TABLE -->
+  <div class="no-break">
+    <div class="section-title">
+      <span class="step-pill">Summary</span>
+      <span>Command Reference Cheat-Sheet</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 15%;">Stage</th>
+          <th style="width: 25%;">Purpose</th>
+          <th style="width: 60%;">Command / Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>1. Install</strong></td>
+          <td>Setup CLI globally</td>
+          <td><code>sudo curl -sSL https://raw.githubusercontent.com/Hari9885/appflow/main/bin/appflow.js -o /usr/local/bin/appflow && sudo chmod +x /usr/local/bin/appflow</code></td>
+        </tr>
+        <tr>
+          <td><strong>2. Doctor</strong></td>
+          <td>Diagnostics</td>
+          <td><code>appflow doctor</code></td>
+        </tr>
+        <tr>
+          <td><strong>3. Keys</strong></td>
+          <td>Add API Keys</td>
+          <td>Web UI at <code>/settings</code> or <code>POST /api/credentials</code></td>
+        </tr>
+        <tr>
+          <td><strong>4. Analyze</strong></td>
+          <td>Scan GitHub Repo</td>
+          <td><code>appflow repo analyze &lt;owner/repo&gt;</code></td>
+        </tr>
+        <tr>
+          <td><strong>5. Register</strong></td>
+          <td>Register Application</td>
+          <td><code>appflow apps create --name "AppName" --repo "&lt;owner/repo&gt;"</code></td>
+        </tr>
+        <tr>
+          <td><strong>6. Build</strong></td>
+          <td>Build Android / iOS</td>
+          <td><code>appflow builds trigger "AppName" --platform &lt;android|ios&gt;</code></td>
+        </tr>
+        <tr>
+          <td><strong>7. Release</strong></td>
+          <td>Publish to Stores</td>
+          <td><code>POST /api/google-play/publish</code> &bull; <code>POST /api/apple/publish</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="footer">
+    <span>AppFlow Documentation &bull; Generated for Hari9885</span>
+    <span>Dashboard URL: https://appflow8-9.vercel.app</span>
+  </div>
+
+</body>
+</html>
