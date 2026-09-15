@@ -1,9 +1,12 @@
+import fs from "fs";
+import path from "path";
 import { NextResponse } from "next/server";
 import {
   getMaskedCredentialsStatus,
   updateEnvVariables,
   parseVaultCookie,
   syncEnvFromRequest,
+  extractGooglePlayP12,
   VAULT_COOKIE_NAME,
 } from "@/lib/credentials/manager";
 
@@ -38,23 +41,77 @@ export async function POST(req: Request) {
       }
       envUpdates["GITHUB_TOKEN"] = token;
     } else if (type === "google-play") {
-      const jsonContent = data.jsonContent?.trim();
-      if (!jsonContent) {
-        return NextResponse.json(
-          { error: "Google service account JSON is required" },
-          { status: 400 }
-        );
+      if (data.p12Base64) {
+        try {
+          const p12Buffer = Buffer.from(data.p12Base64.trim(), "base64");
+          const { privateKey, extractedEmail } = extractGooglePlayP12(
+            p12Buffer,
+            data.password || "notasecret"
+          );
+          const clientEmail = (data.clientEmail?.trim() || extractedEmail?.trim() || "");
+          if (!clientEmail) {
+            return NextResponse.json(
+              { error: "Service account client email is required for P12 keys" },
+              { status: 400 }
+            );
+          }
+          let projectId = "google-play-project";
+          if (clientEmail.includes("@")) {
+            const domainPart = clientEmail.split("@")[1];
+            projectId = domainPart.replace(
+              /\.iam\.gserviceaccount\.com$|\.gserviceaccount\.com$/,
+              ""
+            );
+          }
+
+          const saObject = {
+            type: "service_account",
+            project_id: projectId,
+            private_key: privateKey,
+            client_email: clientEmail,
+          };
+
+          const jsonContent = JSON.stringify(saObject, null, 2);
+          envUpdates["GOOGLE_SERVICE_ACCOUNT_JSON"] = jsonContent;
+          envUpdates["GOOGLE_SERVICE_ACCOUNT_EMAIL"] = clientEmail;
+
+          // Save P12 file to API_Keys for backup and native reference
+          try {
+            const keysDir = path.join(process.cwd(), "API_Keys");
+            if (!fs.existsSync(keysDir)) {
+              fs.mkdirSync(keysDir, { recursive: true });
+            }
+            const cleanName = (data.fileName || "google-play-service-account.p12").replace(/[^a-zA-Z0-9._-]/g, "_");
+            const p12Path = path.join(keysDir, cleanName);
+            fs.writeFileSync(p12Path, p12Buffer);
+            envUpdates["GOOGLE_SERVICE_ACCOUNT_P12_PATH"] = p12Path;
+          } catch {}
+        } catch (e: unknown) {
+          const msg = e instanceof Error ? e.message : String(e);
+          return NextResponse.json(
+            { error: `Failed to process P12 file: ${msg}` },
+            { status: 400 }
+          );
+        }
+      } else {
+        const jsonContent = data.jsonContent?.trim();
+        if (!jsonContent) {
+          return NextResponse.json(
+            { error: "Google service account JSON or P12 file is required" },
+            { status: 400 }
+          );
+        }
+        // Validate JSON parse
+        try {
+          JSON.parse(jsonContent);
+        } catch {
+          return NextResponse.json(
+            { error: "Invalid JSON format" },
+            { status: 400 }
+          );
+        }
+        envUpdates["GOOGLE_SERVICE_ACCOUNT_JSON"] = jsonContent;
       }
-      // Validate JSON parse
-      try {
-        JSON.parse(jsonContent);
-      } catch {
-        return NextResponse.json(
-          { error: "Invalid JSON format" },
-          { status: 400 }
-        );
-      }
-      envUpdates["GOOGLE_SERVICE_ACCOUNT_JSON"] = jsonContent;
     } else if (type === "apple") {
       const { issuerId, keyId, privateKey } = data;
       if (!issuerId || !keyId || !privateKey) {
@@ -176,6 +233,9 @@ export async function DELETE(req: Request) {
     } else if (type === "google-play") {
       envDeletions["GOOGLE_SERVICE_ACCOUNT_JSON"] = null;
       envDeletions["GOOGLE_SERVICE_ACCOUNT_JSON_PATH"] = null;
+      envDeletions["GOOGLE_SERVICE_ACCOUNT_P12_PATH"] = null;
+      envDeletions["GOOGLE_SERVICE_ACCOUNT_EMAIL"] = null;
+      envDeletions["GOOGLE_SERVICE_ACCOUNT_P12_PASSWORD"] = null;
     } else if (type === "apple") {
       envDeletions["APPLE_ISSUER_ID"] = null;
       envDeletions["APPLE_KEY_ID"] = null;

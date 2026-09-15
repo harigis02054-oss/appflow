@@ -54,8 +54,9 @@ export default function CredentialsPage() {
       envVars: [
         "GOOGLE_SERVICE_ACCOUNT_JSON",
         "GOOGLE_SERVICE_ACCOUNT_JSON_PATH",
+        "GOOGLE_SERVICE_ACCOUNT_P12_PATH",
       ],
-      docsHint: "Service account JSON key configured in Google Cloud & linked in Google Play Console.",
+      docsHint: "Service account JSON or PKCS#12 (.p12) key configured in Google Cloud & linked in Google Play Console.",
     },
     {
       key: "apple",
@@ -251,7 +252,7 @@ export default function CredentialsPage() {
       const data = await res.json();
       if (res.ok) {
         if (key === "github") removeKeysFromLocalVault(["GITHUB_TOKEN"]);
-        else if (key === "google-play") removeKeysFromLocalVault(["GOOGLE_SERVICE_ACCOUNT_JSON", "GOOGLE_SERVICE_ACCOUNT_JSON_PATH"]);
+        else if (key === "google-play") removeKeysFromLocalVault(["GOOGLE_SERVICE_ACCOUNT_JSON", "GOOGLE_SERVICE_ACCOUNT_JSON_PATH", "GOOGLE_SERVICE_ACCOUNT_P12_PATH", "GOOGLE_SERVICE_ACCOUNT_EMAIL"]);
         else if (key === "apple") removeKeysFromLocalVault(["APPLE_ISSUER_ID", "APPLE_KEY_ID", "APPLE_PRIVATE_KEY"]);
         else if (key === "android-keystore") removeKeysFromLocalVault(["ANDROID_KEYSTORE_PATH", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEYSTORE_BASE64"]);
         else if (key === "supabase") removeKeysFromLocalVault(["SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEY", "NEXT_PUBLIC_SUPABASE_ANON_KEY", "SUPABASE_KEY"]);

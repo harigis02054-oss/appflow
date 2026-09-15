@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   testGitToken,
   testGooglePlayJson,
+  testGooglePlayP12,
   testAppleCredentials,
 } from "@/lib/credentials/manager";
 
@@ -24,6 +25,14 @@ export async function POST(req: Request) {
     }
 
     if (type === "google-play") {
+      if (data.p12Base64) {
+        const result = await testGooglePlayP12({
+          p12Base64: data.p12Base64,
+          clientEmail: data.clientEmail,
+          password: data.password || "notasecret",
+        });
+        return NextResponse.json(result);
+      }
       const jsonContent = data.jsonContent;
       const result = await testGooglePlayJson(jsonContent);
       return NextResponse.json(result);

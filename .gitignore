@@ -51,6 +51,8 @@ next-env.d.ts
 
 # certificates, keys and provisioning
 *.p8
+*.p12
+*.pfx
 *.mobileprovision
 *.cer
 *.key
@@ -58,3 +60,4 @@ next-env.d.ts
 *.keychain-db
 *.jks
 *.keystore
+API_Keys/

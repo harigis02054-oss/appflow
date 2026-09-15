@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
+import { spawnSync } from "child_process";
 
 export interface ServiceAccountKey {
   type: string;
@@ -99,8 +100,86 @@ export function getServiceAccount(): ServiceAccountKey | null {
       const raw = fs.readFileSync(jsonPath.trim(), "utf-8");
       return JSON.parse(raw) as ServiceAccountKey;
     } catch {
-      return null;
+      // Continue to P12 check
     }
+  }
+
+  // Fallback to P12 file if available
+  let p12Path = process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH;
+  if (!p12Path || !fs.existsSync(p12Path.trim())) {
+    const candidateDirs = [
+      path.join(process.cwd(), "../API_Keys"),
+      path.join(process.cwd(), "API_Keys"),
+    ];
+    for (const dir of candidateDirs) {
+      if (fs.existsSync(dir)) {
+        try {
+          const files = fs.readdirSync(dir);
+          const p12File = files.find(
+            (f) =>
+              (f.endsWith(".p12") || f.endsWith(".pfx")) &&
+              (f.includes("play") || f.includes("service") || f.includes("google"))
+          );
+          if (p12File) {
+            p12Path = path.join(dir, p12File);
+            process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH = p12Path;
+            break;
+          }
+        } catch {}
+      }
+    }
+  }
+
+  if (p12Path && fs.existsSync(p12Path.trim())) {
+    try {
+      const p12Buf = fs.readFileSync(p12Path.trim());
+      const pass = process.env.GOOGLE_SERVICE_ACCOUNT_P12_PASSWORD || "notasecret";
+      const keyProc = spawnSync(
+        "openssl",
+        ["pkcs12", "-nodes", "-nocerts", "-passin", `pass:${pass}`],
+        {
+          input: p12Buf,
+          encoding: "utf-8",
+        }
+      );
+      const pemMatch = keyProc.stdout?.match(
+        /-----BEGIN[ A-Z0-9_-]+PRIVATE KEY-----[\s\S]*?-----END[ A-Z0-9_-]+PRIVATE KEY-----/
+      );
+      if (pemMatch) {
+        let email = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || "";
+        if (!email) {
+          const certProc = spawnSync(
+            "openssl",
+            ["pkcs12", "-nodes", "-nokeys", "-passin", `pass:${pass}`],
+            {
+              input: p12Buf,
+              encoding: "utf-8",
+            }
+          );
+          const match = certProc.stdout?.match(
+            /(?:emailAddress|CN)\s*=\s*([^,\/\n\r]+@[^,\/\n\r]+)/i
+          );
+          if (match) email = match[1].trim();
+        }
+        if (email) {
+          const projectId = email.includes("@")
+            ? email.split("@")[1].replace(/\.iam\.gserviceaccount\.com$|\.gserviceaccount\.com$/, "")
+            : "google-play-project";
+          return {
+            type: "service_account",
+            project_id: projectId,
+            private_key_id: "p12-key",
+            private_key: pemMatch[0].trim(),
+            client_email: email,
+            client_id: "",
+            auth_uri: "https://accounts.google.com/o/oauth2/auth",
+            token_uri: GOOGLE_TOKEN_URL,
+            auth_provider_x509_cert_url: "https://www.googleapis.com/oauth2/v1/certs",
+            client_x509_cert_url: "",
+          };
+        }
+      }
+    } catch {}
   }
 
   return null;

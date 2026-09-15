@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
+import { spawnSync } from "child_process";
 import { getServiceAccount } from "../google-play/client";
 import { generateAppleJWT } from "../apple/client";
 
@@ -29,12 +30,14 @@ export interface CredentialStatusResponse {
     clientEmail?: string;
     projectId?: string;
     hasKeyPath: boolean;
+    keyType?: "json" | "p12";
   };
   "google-play"?: {
     configured: boolean;
     clientEmail?: string;
     projectId?: string;
     hasKeyPath: boolean;
+    keyType?: "json" | "p12";
   };
   apple: {
     configured: boolean;
@@ -161,6 +164,10 @@ export function syncEnvFromDisk(): void {
         const saFile = files.find((f) => f.endsWith(".json") && (f.includes("play") || f.includes("service") || f.includes("google")));
         if (saFile) process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH = path.join(defaultKeysDir, saFile);
       }
+      if (!process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH || !fs.existsSync(process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH)) {
+        const p12File = files.find((f) => (f.endsWith(".p12") || f.endsWith(".pfx")) && (f.includes("play") || f.includes("service") || f.includes("google")));
+        if (p12File) process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH = path.join(defaultKeysDir, p12File);
+      }
       if (!process.env.ANDROID_KEYSTORE_PATH || !fs.existsSync(process.env.ANDROID_KEYSTORE_PATH)) {
         const ksFile = files.find((f) => f.endsWith(".jks") || f.endsWith(".keystore"));
         if (ksFile) process.env.ANDROID_KEYSTORE_PATH = path.join(defaultKeysDir, ksFile);
@@ -197,14 +204,21 @@ export function getMaskedCredentialsStatus(req?: Request): CredentialStatusRespo
   const keystorePass = process.env.ANDROID_KEYSTORE_PASSWORD;
   const keyAlias = process.env.ANDROID_KEY_ALIAS;
 
+  const hasJsonPath = Boolean(
+    process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH &&
+      fs.existsSync(process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH)
+  );
+  const hasP12Path = Boolean(
+    process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH &&
+      fs.existsSync(process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH)
+  );
+
   const googlePlayStatus = {
     configured: Boolean(sa),
     clientEmail: sa?.client_email,
     projectId: sa?.project_id,
-    hasKeyPath: Boolean(
-      process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH &&
-        fs.existsSync(process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH)
-    ),
+    hasKeyPath: hasJsonPath || hasP12Path,
+    keyType: (hasP12Path && !hasJsonPath ? "p12" : "json") as "json" | "p12",
   };
 
   return {
@@ -439,6 +453,178 @@ export async function testGooglePlayJson(jsonStr: string): Promise<{
       clientEmail: sa.client_email,
       projectId: sa.project_id,
       error: `Authentication failed: ${msg}`,
+    };
+  }
+}
+
+/**
+ * Extracts PEM private key and optional certificate email from a Google PKCS#12 (.p12) buffer.
+ */
+export function extractGooglePlayP12(
+  p12Buffer: Buffer,
+  passphrase = "notasecret"
+): { privateKey: string; extractedEmail?: string } {
+  if (!p12Buffer || p12Buffer.length === 0) {
+    throw new Error("P12 file buffer is empty.");
+  }
+
+  // 1. Extract private key in PEM format using openssl
+  const keyProc = spawnSync(
+    "openssl",
+    ["pkcs12", "-nodes", "-nocerts", "-passin", `pass:${passphrase}`],
+    {
+      input: p12Buffer,
+      encoding: "utf-8",
+      maxBuffer: 10 * 1024 * 1024,
+    }
+  );
+
+  if (keyProc.status !== 0) {
+    const errText = (keyProc.stderr || keyProc.stdout || "").toLowerCase();
+    if (
+      errText.includes("invalid password") ||
+      errText.includes("bad password") ||
+      errText.includes("verify error") ||
+      errText.includes("mac verify error")
+    ) {
+      throw new Error(
+        "Incorrect P12 password. Google's standard default service account password is 'notasecret'."
+      );
+    }
+    throw new Error(
+      `OpenSSL failed to extract private key from P12: ${(keyProc.stderr || keyProc.stdout || "").trim() || "Unknown error"}`
+    );
+  }
+
+  const pemMatch = keyProc.stdout.match(
+    /-----BEGIN[ A-Z0-9_-]+PRIVATE KEY-----[\s\S]*?-----END[ A-Z0-9_-]+PRIVATE KEY-----/
+  );
+  if (!pemMatch) {
+    throw new Error("No private key found in the provided P12 file.");
+  }
+  const privateKey = pemMatch[0].trim();
+
+  // 2. Attempt to extract client email from certificate if available
+  let extractedEmail: string | undefined;
+  try {
+    const certProc = spawnSync(
+      "openssl",
+      ["pkcs12", "-nodes", "-nokeys", "-passin", `pass:${passphrase}`],
+      {
+        input: p12Buffer,
+        encoding: "utf-8",
+        maxBuffer: 10 * 1024 * 1024,
+      }
+    );
+    if (certProc.status === 0 && certProc.stdout) {
+      const emailMatch = certProc.stdout.match(
+        /(?:emailAddress|CN)\s*=\s*([^,\/\n\r]+@[^,\/\n\r]+)/i
+      );
+      if (emailMatch) {
+        extractedEmail = emailMatch[1].trim();
+      }
+    }
+  } catch {}
+
+  return { privateKey, extractedEmail };
+}
+
+/**
+ * Live test Google Play service account P12 (.p12) key with Google OAuth2.
+ */
+export async function testGooglePlayP12(params: {
+  p12Base64: string;
+  clientEmail?: string;
+  password?: string;
+}): Promise<{
+  valid: boolean;
+  clientEmail?: string;
+  projectId?: string;
+  error?: string;
+  extractedKey?: string;
+}> {
+  try {
+    if (!params.p12Base64 || !params.p12Base64.trim()) {
+      return { valid: false, error: "P12 file content is missing." };
+    }
+
+    const p12Buffer = Buffer.from(params.p12Base64.trim(), "base64");
+    const { privateKey, extractedEmail } = extractGooglePlayP12(
+      p12Buffer,
+      params.password || "notasecret"
+    );
+
+    const clientEmail = (params.clientEmail?.trim() || extractedEmail?.trim() || "");
+    if (!clientEmail) {
+      return {
+        valid: false,
+        error:
+          "Service account email is required for P12 keys. Please provide the client email (e.g. your-service-account@project.iam.gserviceaccount.com).",
+      };
+    }
+
+    let projectId = "google-play-project";
+    if (clientEmail.includes("@")) {
+      const domainPart = clientEmail.split("@")[1];
+      projectId = domainPart.replace(
+        /\.iam\.gserviceaccount\.com$|\.gserviceaccount\.com$/,
+        ""
+      );
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    const header = Buffer.from(
+      JSON.stringify({ alg: "RS256", typ: "JWT" })
+    ).toString("base64url");
+
+    const payload = Buffer.from(
+      JSON.stringify({
+        iss: clientEmail,
+        scope: "https://www.googleapis.com/auth/androidpublisher",
+        aud: "https://oauth2.googleapis.com/token",
+        iat: now,
+        exp: now + 3600,
+      })
+    ).toString("base64url");
+
+    const sign = crypto.createSign("RSA-SHA256");
+    sign.update(`${header}.${payload}`);
+    const signature = sign.sign(privateKey, "base64url");
+    const jwt = `${header}.${payload}.${signature}`;
+
+    const res = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion: jwt,
+      }),
+    });
+
+    const data = await res.json();
+    if (!res.ok || !data.access_token) {
+      return {
+        valid: false,
+        clientEmail,
+        projectId,
+        error:
+          data.error_description ||
+          data.error ||
+          `HTTP ${res.status}: OAuth exchange failed`,
+      };
+    }
+
+    return {
+      valid: true,
+      clientEmail,
+      projectId,
+      extractedKey: privateKey,
+    };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return {
+      valid: false,
+      error: `P12 verification failed: ${msg}`,
     };
   }
 }

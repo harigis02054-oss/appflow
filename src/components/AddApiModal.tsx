@@ -14,6 +14,10 @@ import {
   ExternalLink,
   ShieldCheck,
   FileCode,
+  FileCheck,
+  Eye,
+  EyeOff,
+  X,
   Database,
 } from "lucide-react";
 import { GooglePlayIcon, AppStoreIcon, GitHubIcon, SupabaseIcon } from "@/components/Icons";
@@ -48,11 +52,18 @@ export function AddApiModal({
   } | null>(null);
 
   // Google Play state
+  const [gpKeyFormat, setGpKeyFormat] = useState<"json" | "p12">("json");
   const [gpJson, setGpJson] = useState("");
   const [gpParsed, setGpParsed] = useState<{
     client_email?: string;
     project_id?: string;
   } | null>(null);
+  const [gpP12Base64, setGpP12Base64] = useState("");
+  const [gpP12FileName, setGpP12FileName] = useState("");
+  const [gpP12FileSize, setGpP12FileSize] = useState("");
+  const [gpP12Email, setGpP12Email] = useState("");
+  const [gpP12Password, setGpP12Password] = useState("notasecret");
+  const [gpShowP12Pass, setGpShowP12Pass] = useState(false);
   const [gpTesting, setGpTesting] = useState(false);
   const [gpSaving, setGpSaving] = useState(false);
   const [gpTestResult, setGpTestResult] = useState<{
@@ -169,21 +180,48 @@ export function AddApiModal({
   function handleGooglePlayFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const content = event.target?.result as string;
-      setGpJson(content);
-      try {
-        const parsed = JSON.parse(content);
-        setGpParsed({
-          client_email: parsed.client_email,
-          project_id: parsed.project_id,
-        });
-      } catch {
-        setGpParsed(null);
-      }
-    };
-    reader.readAsText(file);
+
+    const isP12 =
+      file.name.toLowerCase().endsWith(".p12") ||
+      file.name.toLowerCase().endsWith(".pfx") ||
+      file.type === "application/x-pkcs12";
+
+    if (isP12) {
+      setGpKeyFormat("p12");
+      setGpP12FileName(file.name);
+      setGpP12FileSize(`${(file.size / 1024).toFixed(1)} KB`);
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const arrayBuf = event.target?.result as ArrayBuffer;
+        if (arrayBuf) {
+          const bytes = new Uint8Array(arrayBuf);
+          let binary = "";
+          for (let i = 0; i < bytes.byteLength; i++) {
+            binary += String.fromCharCode(bytes[i]);
+          }
+          const b64 = btoa(binary);
+          setGpP12Base64(b64);
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    } else {
+      setGpKeyFormat("json");
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const content = event.target?.result as string;
+        setGpJson(content);
+        try {
+          const parsed = JSON.parse(content);
+          setGpParsed({
+            client_email: parsed.client_email,
+            project_id: parsed.project_id,
+          });
+        } catch {
+          setGpParsed(null);
+        }
+      };
+      reader.readAsText(file);
+    }
   }
 
   function handleGooglePlayTextChange(val: string) {
@@ -199,24 +237,61 @@ export function AddApiModal({
     }
   }
 
+  function clearGooglePlayP12() {
+    setGpP12Base64("");
+    setGpP12FileName("");
+    setGpP12FileSize("");
+  }
+
   async function testGooglePlay() {
-    if (!gpJson.trim()) {
-      setAlert({
-        type: "error",
-        message: "Please upload or paste your service-account JSON key.",
-      });
-      return;
+    if (gpKeyFormat === "p12") {
+      if (!gpP12Base64) {
+        setAlert({
+          type: "error",
+          message: "Please upload your Google service-account .p12 key file.",
+        });
+        return;
+      }
+      if (!gpP12Email.trim()) {
+        setAlert({
+          type: "error",
+          message: "Please provide the service account client email for the P12 key.",
+        });
+        return;
+      }
+    } else {
+      if (!gpJson.trim()) {
+        setAlert({
+          type: "error",
+          message: "Please upload or paste your service-account JSON key.",
+        });
+        return;
+      }
     }
+
     setGpTesting(true);
     setGpTestResult(null);
     try {
+      const payload =
+        gpKeyFormat === "p12"
+          ? {
+              type: "google-play",
+              data: {
+                p12Base64: gpP12Base64,
+                clientEmail: gpP12Email.trim(),
+                password: gpP12Password,
+                fileName: gpP12FileName,
+              },
+            }
+          : {
+              type: "google-play",
+              data: { jsonContent: gpJson },
+            };
+
       const res = await fetch("/api/credentials/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: "google-play",
-          data: { jsonContent: gpJson },
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       setGpTestResult(data);
@@ -239,20 +314,41 @@ export function AddApiModal({
   }
 
   async function saveGooglePlay() {
-    if (!gpJson.trim()) return;
+    if (gpKeyFormat === "p12") {
+      if (!gpP12Base64 || !gpP12Email.trim()) return;
+    } else {
+      if (!gpJson.trim()) return;
+    }
+
     setGpSaving(true);
-    setLocalVault({ GOOGLE_SERVICE_ACCOUNT_JSON: gpJson.trim() });
+    if (gpKeyFormat === "json") {
+      setLocalVault({ GOOGLE_SERVICE_ACCOUNT_JSON: gpJson.trim() });
+    }
+
     try {
+      const payload =
+        gpKeyFormat === "p12"
+          ? {
+              type: "google-play",
+              data: {
+                p12Base64: gpP12Base64,
+                clientEmail: gpP12Email.trim(),
+                password: gpP12Password,
+                fileName: gpP12FileName,
+              },
+            }
+          : {
+              type: "google-play",
+              data: { jsonContent: gpJson },
+            };
+
       const res = await fetch("/api/credentials", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "x-appflow-vault": JSON.stringify(getLocalVault()),
         },
-        body: JSON.stringify({
-          type: "google-play",
-          data: { jsonContent: gpJson },
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (res.ok && data.success) {
@@ -262,6 +358,8 @@ export function AddApiModal({
           message: "Google Play Console API credentials saved to server securely.",
         });
         setGpJson("");
+        setGpP12Base64("");
+        setGpP12FileName("");
         onSuccess?.();
       } else {
         setAlert({ type: "error", message: data.error || "Failed to save." });
@@ -698,10 +796,39 @@ export function AddApiModal({
         {activeTab === "google-play" && (
           <div className="space-y-4 animate-fade-in">
             <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-[13px] font-bold text-slate-800 dark:text-slate-200">
-                  Google Play Service Account JSON Key
-                </label>
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-2">
+                  <label className="text-[13px] font-bold text-slate-800 dark:text-slate-200">
+                    Google Play Service Account Key
+                  </label>
+                  <div className="flex items-center p-0.5 bg-slate-100 dark:bg-[#181c26] rounded-lg border border-slate-200 dark:border-[#262c3b] text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setGpKeyFormat("json")}
+                      className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                        gpKeyFormat === "json"
+                          ? "bg-white dark:bg-[#222734] text-[#0071E3] dark:text-blue-400 shadow-sm font-bold"
+                          : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                      }`}
+                    >
+                      JSON Key
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setGpKeyFormat("p12")}
+                      className={`px-2.5 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 ${
+                        gpKeyFormat === "p12"
+                          ? "bg-white dark:bg-[#222734] text-[#0071E3] dark:text-blue-400 shadow-sm font-bold"
+                          : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                      }`}
+                    >
+                      <span>P12 Key</span>
+                      <span className="px-1 py-0.2 text-[9px] bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 rounded font-bold">
+                        .p12
+                      </span>
+                    </button>
+                  </div>
+                </div>
                 <a
                   href="https://play.google.com/console/developers/api-access"
                   target="_blank"
@@ -713,10 +840,10 @@ export function AddApiModal({
               </div>
 
               {/* Upload box */}
-              <div className="border-2 border-dashed border-slate-300 dark:border-[#262c3b] hover:border-[#0071E3] p-5 rounded-xl text-center bg-slate-50/70 dark:bg-[#181c26] transition-colors mb-3">
+              <div className="border-2 border-dashed border-slate-300 dark:border-[#262c3b] hover:border-[#0071E3] p-4 rounded-xl text-center bg-slate-50/70 dark:bg-[#181c26] transition-colors mb-3">
                 <input
                   type="file"
-                  accept=".json,application/json"
+                  accept=".json,.p12,.pfx,application/json,application/x-pkcs12"
                   onChange={handleGooglePlayFile}
                   id="gp-file-input"
                   className="hidden"
@@ -727,32 +854,119 @@ export function AddApiModal({
                 >
                   <Upload className="w-6 h-6 text-[#0071E3] dark:text-blue-400" />
                   <span className="text-[13px] font-bold text-slate-800 dark:text-slate-200">
-                    Click to select <code className="mono text-slate-900 dark:text-white">service-account.json</code> file
+                    Click to select <code className="mono text-slate-900 dark:text-white">service-account.json</code> or <code className="mono text-blue-600 dark:text-blue-400">.p12</code> file
                   </span>
                   <span className="text-[11.5px] text-slate-500 dark:text-slate-400">
-                    Or paste raw JSON into the text field below
+                    Supports Google Cloud JSON keys & PKCS#12 (.p12 / .pfx) keys
                   </span>
                 </label>
               </div>
 
-              {/* JSON Textarea */}
-              <textarea
-                rows={5}
-                value={gpJson}
-                onChange={(e) => handleGooglePlayTextChange(e.target.value)}
-                placeholder='{"type": "service_account", "project_id": "...", "private_key": "..."}'
-                className="w-full bg-white dark:bg-[#141722] border border-slate-300 dark:border-[#262c3b] p-3 text-[12px] text-slate-900 dark:text-white mono focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/30 rounded-xl custom-scrollbar"
-              />
+              {/* Format View 1: P12 */}
+              {gpKeyFormat === "p12" && (
+                <div className="space-y-3 animate-fade-in">
+                  {gpP12FileName ? (
+                    <div className="flex items-center justify-between p-3 bg-blue-50/60 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/30 rounded-xl">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-lg bg-blue-500/15 text-[#0071E3] dark:text-blue-400 flex items-center justify-center font-bold text-[11px]">
+                          P12
+                        </div>
+                        <div>
+                          <div className="text-[12.5px] font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                            <span>{gpP12FileName}</span>
+                            <span className="text-[10.5px] font-medium text-slate-500">
+                              ({gpP12FileSize})
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
+                            PKCS#12 key archive loaded
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={clearGooglePlayP12}
+                        className="p-1 rounded-md text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                        title="Remove file"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="p-3 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-xl text-[12px] text-amber-800 dark:text-amber-300">
+                      Please choose your Google Service Account <code className="mono font-bold">.p12</code> file using the file selector above.
+                    </div>
+                  )}
 
-              {/* Parsed summary preview */}
-              {gpParsed && (
-                <div className="mt-2.5 p-3 bg-slate-50 dark:bg-[#181c26] border border-slate-200 dark:border-[#222734] rounded-xl text-[12px] space-y-1">
-                  <div className="text-slate-600 dark:text-slate-400">
-                    Client Email: <span className="mono font-bold text-slate-900 dark:text-white">{gpParsed.client_email}</span>
+                  <div>
+                    <label className="text-[12.5px] font-bold text-slate-800 dark:text-slate-200 block mb-1">
+                      Service Account Client Email <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="email"
+                      value={gpP12Email}
+                      onChange={(e) => setGpP12Email(e.target.value)}
+                      placeholder="e.g. appflow-publisher@project-id.iam.gserviceaccount.com"
+                      className="w-full bg-white dark:bg-[#141722] border border-slate-300 dark:border-[#262c3b] px-3.5 py-2 text-[12.5px] text-slate-900 dark:text-white mono rounded-[10px] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/30"
+                    />
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      Located in Google Cloud Console under <strong>IAM & Admin &gt; Service Accounts</strong>.
+                    </p>
                   </div>
-                  <div className="text-slate-600 dark:text-slate-400">
-                    Project ID: <span className="mono font-bold text-slate-900 dark:text-white">{gpParsed.project_id}</span>
+
+                  <div>
+                    <label className="text-[12.5px] font-bold text-slate-800 dark:text-slate-200 block mb-1">
+                      P12 Passphrase
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={gpShowP12Pass ? "text" : "password"}
+                        value={gpP12Password}
+                        onChange={(e) => setGpP12Password(e.target.value)}
+                        placeholder="notasecret"
+                        className="w-full bg-white dark:bg-[#141722] border border-slate-300 dark:border-[#262c3b] px-3.5 py-2 pr-10 text-[12.5px] text-slate-900 dark:text-white mono rounded-[10px] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/30"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setGpShowP12Pass(!gpShowP12Pass)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                      >
+                        {gpShowP12Pass ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      Standard default password generated by Google Cloud for P12 keys is <code className="mono text-slate-800 dark:text-slate-200">notasecret</code>.
+                    </p>
                   </div>
+                </div>
+              )}
+
+              {/* Format View 2: JSON */}
+              {gpKeyFormat === "json" && (
+                <div className="space-y-2 animate-fade-in">
+                  <textarea
+                    rows={5}
+                    value={gpJson}
+                    onChange={(e) => handleGooglePlayTextChange(e.target.value)}
+                    placeholder='{"type": "service_account", "project_id": "...", "private_key": "..."}'
+                    className="w-full bg-white dark:bg-[#141722] border border-slate-300 dark:border-[#262c3b] p-3 text-[12px] text-slate-900 dark:text-white mono focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/30 rounded-xl custom-scrollbar"
+                  />
+
+                  {/* Parsed summary preview */}
+                  {gpParsed && (
+                    <div className="mt-2.5 p-3 bg-slate-50 dark:bg-[#181c26] border border-slate-200 dark:border-[#222734] rounded-xl text-[12px] space-y-1">
+                      <div className="text-slate-600 dark:text-slate-400">
+                        Client Email: <span className="mono font-bold text-slate-900 dark:text-white">{gpParsed.client_email}</span>
+                      </div>
+                      <div className="text-slate-600 dark:text-slate-400">
+                        Project ID: <span className="mono font-bold text-slate-900 dark:text-white">{gpParsed.project_id}</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -773,7 +987,7 @@ export function AddApiModal({
                 </div>
                 <div className="text-[11.5px] mt-0.5 text-slate-600 dark:text-slate-400">
                   {gpTestResult.valid
-                    ? `Authenticated account: ${gpTestResult.clientEmail}`
+                    ? `Authenticated account: ${gpTestResult.clientEmail} (Project: ${gpTestResult.projectId})`
                     : gpTestResult.error}
                 </div>
               </div>
@@ -784,7 +998,11 @@ export function AddApiModal({
                 variant="secondary"
                 onClick={testGooglePlay}
                 loading={gpTesting}
-                disabled={!gpJson.trim()}
+                disabled={
+                  gpKeyFormat === "p12"
+                    ? !gpP12Base64 || !gpP12Email.trim()
+                    : !gpJson.trim()
+                }
               >
                 Test Authentication
               </Button>
@@ -792,7 +1010,11 @@ export function AddApiModal({
                 variant="primary"
                 onClick={saveGooglePlay}
                 loading={gpSaving}
-                disabled={!gpJson.trim()}
+                disabled={
+                  gpKeyFormat === "p12"
+                    ? !gpP12Base64 || !gpP12Email.trim()
+                    : !gpJson.trim()
+                }
               >
                 Save & Connect Google Play
               </Button>
