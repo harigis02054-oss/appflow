@@ -11,7 +11,6 @@ import {
   Clock,
   AlertTriangle,
   XCircle,
-  Shield,
   Download,
   Terminal,
   ArrowUpRight,
@@ -103,6 +102,7 @@ export default function ReleaseDetailPage({
       } else {
         const d = await res.json();
         alert(d.error || "Failed to trigger build");
+        await fetchRelease();
       }
     } finally {
       setAdvancing(false);
@@ -139,6 +139,7 @@ export default function ReleaseDetailPage({
       } else {
         const d = await res.json();
         alert(d.error || "Failed to upload release to store");
+        await fetchRelease();
       }
     } catch {
       alert("Network error during store upload");
@@ -311,6 +312,8 @@ export default function ReleaseDetailPage({
             </Link>
           )}
           {release.artifactPath &&
+            release.state !== "UPLOADING" &&
+            !(release.platform === "android" && release.track === "production" && release.approvalStatus !== "approved") &&
             release.stages.find((s) => s.id === "upload")?.status !== "success" &&
             release.state !== "FAILED" &&
             release.state !== "CANCELLED" && (
@@ -324,7 +327,7 @@ export default function ReleaseDetailPage({
                 {uploading ? "Uploading..." : "Upload to Store"}
               </Button>
             )}
-          {(release.state === "READY_FOR_REVIEW" ||
+          {release.approvalStatus !== "approved" && (release.state === "READY_FOR_REVIEW" ||
             release.currentStageId === "approve" ||
             release.stages.find((s) => s.id === "approve")?.status === "running") && (
             <>
@@ -597,68 +600,6 @@ export default function ReleaseDetailPage({
                 </div>
               )}
             </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Policy & Release Readiness Gates ───────────────────────── */}
-      <div className="light-card p-6 mb-6">
-        <h3 className="text-[13px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-4 flex items-center gap-1.5 font-sans">
-          <Shield className="w-4 h-4 text-[#0071E3]" />
-          Release Policy & Store Readiness Gates
-        </h3>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <div className="p-3.5 border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 rounded-xl">
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 font-mono">1. Development Gate</span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 font-bold">
-                ALLOWED
-              </span>
-            </div>
-            <div className="text-[12px] text-slate-900 dark:text-slate-100 font-bold">Local Compilation</div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-              Source code, build manifests, and local developer toolchain are valid.
-            </p>
-          </div>
-
-          <div className="p-3.5 border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 rounded-xl">
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 font-mono">2. Testing Gate</span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 font-bold">
-                ALLOWED
-              </span>
-            </div>
-            <div className="text-[12px] text-slate-900 dark:text-slate-100 font-bold">Internal & TestFlight</div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-              Verified package identifier and code signing. Eligible for tester distribution.
-            </p>
-          </div>
-
-          <div className="p-3.5 border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 rounded-xl">
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 font-mono">3. Store Submission</span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800 font-bold">
-                WARNING
-              </span>
-            </div>
-            <div className="text-[12px] text-slate-900 dark:text-slate-100 font-bold">Review Preparation</div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-              External beta review requires active Privacy Policy URL and app descriptions.
-            </p>
-          </div>
-
-          <div className="p-3.5 border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 rounded-xl">
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 font-mono">4. Production Gate</span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800 font-bold">
-                BLOCKED
-              </span>
-            </div>
-            <div className="text-[12px] text-slate-900 dark:text-slate-100 font-bold">Public Store Rollout</div>
-            <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1 leading-relaxed font-medium">
-              Missing required production information. You may continue with build/testing.
-            </p>
           </div>
         </div>
       </div>

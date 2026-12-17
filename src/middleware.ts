@@ -10,6 +10,12 @@ export function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
+  // Browsers let any website post to localhost; only AppFlow's own pages may change things.
+  const origin = req.headers.get("origin");
+  if (req.method !== "GET" && origin && URL.parse(origin)?.host !== req.headers.get("host")) {
+    return NextResponse.json({ error: "Cross-site requests are not allowed." }, { status: 403 });
+  }
+
   const apiSecret = process.env.APPFLOW_API_SECRET;
 
   if (apiSecret) {

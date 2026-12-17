@@ -33,18 +33,12 @@ export async function runRepoCommand(
 
       const summaryRows: (string | number)[][] = [
         ["Framework Type", analysis.framework.toUpperCase()],
-        ["Language", analysis.language || "Unknown"],
         ["Android Support", analysis.hasAndroid ? badge("Detected", "success") : badge("Not detected", "neutral")],
-        ["iOS Support", analysis.hasIos ? badge("Detected", "success") : badge("Not detected", "neutral")],
+        ["iOS Support", analysis.hasIOS ? badge("Detected", "success") : badge("Not detected", "neutral")],
         ["Android Package", analysis.androidPackage || "-"],
         ["iOS Bundle ID", analysis.iosBundleId || "-"],
-        ["Default Branch", analysis.defaultBranch || "main"],
       ];
       renderTable(["Attribute", "Result"], summaryRows);
-
-      if (analysis.detectedVariants && analysis.detectedVariants.length > 0) {
-        console.log(`${colors.bold}Detected Build Variants:${colors.reset} ${analysis.detectedVariants.join(", ")}\n`);
-      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       console.error(`${colors.brightRed}Failed to analyze repository: ${msg}${colors.reset}`);

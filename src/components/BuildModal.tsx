@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { Button } from "./ui";
 import { X, Play, AlertTriangle, CheckCircle2, Cpu } from "lucide-react";
+import type { RepositoryAnalysis } from "@/lib/types";
 import { ToolchainStatus } from "@/lib/build/preflight";
 
 interface BuildModalProps {
@@ -13,6 +14,7 @@ interface BuildModalProps {
     version: string;
     androidBuildNumber: number;
     iosBuildNumber?: number;
+    analysis?: RepositoryAnalysis;
   };
   platform?: "android" | "ios";
   isOpen: boolean;
@@ -28,7 +30,7 @@ export function BuildModal({
   onStarted,
 }: BuildModalProps) {
   const isIos = platform === "ios";
-  const [branch, setBranch] = useState("main");
+  const [branch, setBranch] = useState(app.analysis?.branch || "main");
   const [branches, setBranches] = useState<string[]>(["main"]);
   const [buildMode, setBuildMode] = useState<"release-aab" | "debug-apk" | "release-ipa" | "debug-ios">(
     isIos ? "release-ipa" : "release-aab"
@@ -81,6 +83,7 @@ export function BuildModal({
           buildMode,
           version: app.version,
           buildNumber: targetBuildNumber,
+          projectPath: app.analysis?.projectPath,
         }),
       });
 
@@ -89,7 +92,7 @@ export function BuildModal({
         onStarted(data.build.id, platform);
         onClose();
       } else {
-        alert(data.error || "Failed to start build");
+        alert(data.details || data.error || "Failed to start build");
       }
     } catch (err) {
       alert(String(err));

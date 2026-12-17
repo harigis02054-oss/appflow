@@ -68,6 +68,20 @@ Next.js 15 Server (AppFlow on Vercel Serverless)
 
 ---
 
+## Project Layouts and Key Files
+
+AppFlow finds the app wherever it is in the repository: at the root, in a subfolder, or with the Android and iOS projects in separate folders. It supports Flutter, React Native, Capacitor, native Android and native iOS. If a repository holds several apps, you choose one when adding it.
+
+- **Flutter:** `android/` and `ios/` folders kept elsewhere are moved beside `pubspec.yaml` for the build only. Your repository is never changed.
+- **Key files:** add them all at once under **Credentials > Add key files**, with any names. They are recognized by content and stored in `API_Keys/`, which Git ignores.
+- **iOS signing:** needs an App Store provisioning profile for the app, and its distribution certificate in the build Mac's keychain.
+- **Google Play production:** a release pipeline must be approved before upload, because the upload publishes it. **Publish** on a single build has no approval step.
+- **App Store:** AppFlow uploads the build. Select it and submit it for review in App Store Connect.
+
+Not supported yet: Expo projects without `android/` and `ios/` folders, and Flutter apps that need a `--flavor`.
+
+---
+
 ## Automated Test Suite
 
 ```bash

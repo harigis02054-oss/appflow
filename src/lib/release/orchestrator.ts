@@ -17,7 +17,11 @@ import {
   appendReleaseAudit,
   appendReleaseStageLog,
 } from "./store";
-import { runBuildPipeline } from "../build/engine";
+import { cancelServerBuild, runBuildPipeline } from "../build/engine";
+import { getServerBuild, isProcessAlive } from "../build/store";
+import { getAppleBuildState, uploadIpa } from "../apple/client";
+import { isGooglePlayConfigured, publishBundle } from "../google-play/client";
+import { inspectRepository } from "../github/detect";
 import { hasPermission, type TeamRole } from "../team/types";
 
 export function getDefaultReleaseStages(): ReleaseStage[] {
@@ -106,6 +110,7 @@ export interface CreateReleaseParams {
   androidPackage?: string;
   iosBundleId?: string;
   actor?: string;
+  projectPath?: string;
 }
 
 export async function createReleasePipeline(
@@ -148,6 +153,7 @@ export async function createReleasePipeline(
     stages,
     androidPackage: params.androidPackage,
     iosBundleId: params.iosBundleId,
+    projectPath: params.projectPath,
     isSimulated: false,
     auditLogs: [initialAudit],
     createdAt: now,
@@ -225,21 +231,36 @@ export async function advanceReleaseToBuild(
   const release = getRelease(releaseId);
   if (!release) return { success: false, error: "Release not found" };
 
+  let stage = "analyze";
   try {
-    // 1. Complete validation
-    transitionReleaseStage(releaseId, "analyze", "success", {
-      nextState: "ANALYZING",
-      actor,
-      log: "Repository analysis verified successfully.",
-    });
+    // 1. Check the repository really holds an app for this platform
+    stage = "analyze";
+    transitionReleaseStage(releaseId, "analyze", "running", { nextState: "ANALYZING", actor });
+    const [owner, repo] = release.repositoryId.split("/");
+    const { layout, analysis } = await inspectRepository(owner, repo, release.branch, release.projectPath);
+    const project = release.platform === "ios" ? layout.ios?.xcodeproj : layout.android?.buildFile;
+    if (!project) {
+      throw new Error(`No ${release.platform === "ios" ? "iOS" : "Android"} app was found in ${release.repositoryId} (${release.branch}).`);
+    }
+    transitionReleaseStage(releaseId, "analyze", "success", { actor, log: `Found ${layout.framework} app: ${project}` });
 
+    stage = "validate";
+    const appIdentifier =
+      release.platform === "ios"
+        ? release.iosBundleId || analysis.iosBundleId
+        : release.androidPackage || analysis.androidPackage;
+    if (!appIdentifier) {
+      throw new Error(`Could not find the ${release.platform === "ios" ? "bundle ID" : "package name"} in ${project}.`);
+    }
+    updateRelease(releaseId, release.platform === "ios" ? { iosBundleId: appIdentifier } : { androidPackage: appIdentifier });
     transitionReleaseStage(releaseId, "validate", "success", {
       nextState: "VALIDATED",
       actor,
-      log: "Preflight and identifier validation passed.",
+      log: `App identifier: ${appIdentifier}`,
     });
 
     // 2. Start build
+    stage = "build";
     transitionReleaseStage(releaseId, "build", "running", {
       nextState: "BUILDING",
       actor,
@@ -252,14 +273,10 @@ export async function advanceReleaseToBuild(
       repositoryId: release.repositoryId,
       branch: release.branch,
       platform: release.platform,
-      buildMode:
-        release.platform === "ios"
-          ? "release-ipa"
-          : release.track === "internal-testing"
-          ? "release-aab"
-          : "release-aab",
+      buildMode: release.platform === "ios" ? "release-ipa" : "release-aab",
       version: release.version,
       buildNumber: release.buildNumber,
+      projectPath: release.projectPath,
     });
 
     updateRelease(releaseId, {
@@ -270,13 +287,66 @@ export async function advanceReleaseToBuild(
     return { success: true, buildId: buildRecord.id };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
-    transitionReleaseStage(releaseId, "build", "failed", {
+    transitionReleaseStage(releaseId, stage, "failed", {
       nextState: "FAILED",
       actor,
       error: msg,
     });
+    updateRelease(releaseId, { errorSummary: msg });
     return { success: false, error: msg };
   }
+}
+
+/** Publishing to Google Play's production track reaches the public at once, so it needs sign-off first. */
+const needsApproval = (release: ReleaseModel) =>
+  release.platform === "android" && release.track === "production" && release.approvalStatus !== "approved";
+
+const lastAppleCheck = new Map<string, number>();
+
+/** Brings a release up to date with its build job and with Apple's processing. */
+export async function syncRelease(releaseId: string): Promise<ReleaseModel | null> {
+  const release = getRelease(releaseId);
+  if (!release) return null;
+
+  const build = release.buildId ? getServerBuild(release.buildId) : null;
+  if (release.state === "BUILDING" && build) {
+    if (build.status === "success") {
+      for (const id of ["build", "sign", "test"]) transitionReleaseStage(releaseId, id, "success", { actor: "Build Engine" });
+      const approval = needsApproval(release);
+      updateRelease(releaseId, {
+        state: approval ? "READY_FOR_REVIEW" : "BUILT",
+        currentStageId: approval ? "approve" : "upload",
+        artifactPath: build.artifactPath,
+        artifactName: build.artifactName,
+        artifactSize: build.artifactSize,
+        commitSha: build.commitSha,
+        iosBundleId: build.bundleId ?? release.iosBundleId,
+        errorSummary: undefined,
+      });
+    } else if (build.status === "failed" || build.status === "blocked" || build.status === "cancelled") {
+      const error = build.errorSummary || `Build was ${build.status}`;
+      transitionReleaseStage(releaseId, "build", "failed", {
+        nextState: build.status === "cancelled" ? "CANCELLED" : "FAILED",
+        actor: "Build Engine",
+        error,
+      });
+      updateRelease(releaseId, { errorSummary: error });
+    }
+  } else if (release.state === "UPLOADING" && !isProcessAlive(release.uploadPid)) {
+    const error = "AppFlow was restarted during the upload. Check the store before retrying, because the file may have arrived.";
+    transitionReleaseStage(releaseId, "upload", "failed", { nextState: "FAILED", error });
+    updateRelease(releaseId, { errorSummary: error });
+  } else if (release.platform === "ios" && release.storeProcessingStatus === "processing" && release.iosBundleId) {
+    if (Date.now() - (lastAppleCheck.get(releaseId) ?? 0) > 30_000) {
+      lastAppleCheck.set(releaseId, Date.now());
+      const state = await getAppleBuildState(release.iosBundleId, release.version, release.buildNumber).catch(() => null);
+      if (state === "VALID") updateStoreProcessingState(releaseId, "valid");
+      else if (state === "FAILED" || state === "INVALID") {
+        updateStoreProcessingState(releaseId, "failed", { error: "Apple rejected the build while processing it. Check the email Apple sent you." });
+      }
+    }
+  }
+  return getRelease(releaseId);
 }
 
 /**
@@ -315,27 +385,15 @@ export function cancelReleasePipeline(
   const release = getRelease(releaseId);
   if (!release) return false;
 
-  // Terminate active build worker if one is running
-  if (release.buildId) {
-    try {
-      const { cancelServerBuild } = require("../build/store");
-      cancelServerBuild(release.buildId);
-    } catch {
-      // Best-effort child process kill
-    }
+  if (release.buildId && ["queued", "running"].includes(getServerBuild(release.buildId)?.status ?? "")) {
+    cancelServerBuild(release.buildId);
   }
 
-  // Mark currently active stage as cancelled/failed
   const activeStage = release.stages.find((s) => s.status === "running");
-  if (activeStage) {
-    activeStage.status = "failed";
-    activeStage.error = "Cancelled by user";
-    activeStage.completedAt = new Date().toISOString();
-  }
-
-  transitionReleaseStage(releaseId, release.currentStageId, "failed", {
+  transitionReleaseStage(releaseId, activeStage?.id ?? release.currentStageId, "failed", {
     nextState: "CANCELLED",
     actor,
+    error: "Cancelled by user",
     log: "Release pipeline was cancelled by user request.",
   });
 
@@ -359,27 +417,30 @@ export async function retryReleasePipeline(
     };
   }
 
-  // Reset failed stages to pending
-  for (const stage of release.stages) {
-    if (stage.status === "failed") {
-      stage.status = "pending";
-      delete stage.error;
-    }
-  }
+  // A finished build is still good when only the upload failed.
+  const uploadOnly =
+    release.stages.find((s) => s.id === "upload")?.status === "failed" &&
+    Boolean(release.artifactPath && fs.existsSync(release.artifactPath));
 
+  const stages = release.stages.map((s) =>
+    s.status === "failed" ? { ...s, status: "pending" as const, error: undefined, startedAt: undefined, completedAt: undefined } : s
+  );
+  updateRelease(releaseId, {
+    stages,
+    errorSummary: undefined,
+    ...(uploadOnly
+      ? { state: "BUILT", currentStageId: "upload" }
+      : { state: "VALIDATED", currentStageId: "build", buildId: undefined, artifactPath: undefined, artifactName: undefined }),
+  });
   appendReleaseAudit(releaseId, {
     actor,
     action: "Retrying Release Pipeline",
-    details: "Reset failed stages and restarted pipeline execution.",
+    details: uploadOnly ? "Build kept. Ready to upload again." : "Reset failed stages and restarted pipeline execution.",
     fromState: release.state,
-    toState: "VALIDATED",
+    toState: uploadOnly ? "BUILT" : "VALIDATED",
   });
 
-  release.state = "VALIDATED";
-  release.currentStageId = "build";
-  saveRelease(release);
-
-  return advanceReleaseToBuild(releaseId, actor);
+  return uploadOnly ? { success: true } : advanceReleaseToBuild(releaseId, actor);
 }
 
 /**
@@ -401,21 +462,31 @@ export function updateStoreProcessingState(
     updateRelease(releaseId, { storeProcessingStatus: "processing" });
   } else if (status === "valid") {
     transitionReleaseStage(releaseId, "process", "success", {
-      nextState: "READY_FOR_TESTING",
-      log: "Store processing completed successfully. Binary is valid.",
+      log: "The store accepted the build.",
     });
 
-    transitionReleaseStage(releaseId, "testing-track", "success", {
-      nextState: "READY_FOR_TESTING",
-      log: "Release is live on testing track.",
-    });
+    if (release.track === "production") {
+      transitionReleaseStage(releaseId, "testing-track", "skipped");
+      transitionReleaseStage(releaseId, "production", "success", {
+        nextState: "RELEASED",
+        log: "Published to the production track. Google may review it before users see it.",
+      });
+    } else if (release.track === "app-store") {
+      transitionReleaseStage(releaseId, "testing-track", "skipped");
+      transitionReleaseStage(releaseId, "review", "running", {
+        nextState: "READY_FOR_REVIEW",
+        log: "Build is in App Store Connect. Select it for this version and submit it for review there.",
+      });
+    } else {
+      transitionReleaseStage(releaseId, "testing-track", "success", {
+        nextState: "READY_FOR_TESTING",
+        log: "Release is live on testing track.",
+      });
+    }
 
     updateRelease(releaseId, {
       storeProcessingStatus: "valid",
-      storeLinks: {
-        internalTestingUrl: details?.internalTestingUrl,
-        publicUrl: details?.publicUrl,
-      },
+      ...(details ? { storeLinks: { internalTestingUrl: details.internalTestingUrl, publicUrl: details.publicUrl } } : {}),
     });
   } else if (status === "failed") {
     transitionReleaseStage(releaseId, "process", "failed", {
@@ -432,129 +503,80 @@ export function updateStoreProcessingState(
 }
 
 /**
- * Executes direct store upload and ingest pipeline for a release artifact.
+ * Uploads a release to its store. Succeeds only if the store accepted the file.
  */
 export async function executeReleaseUpload(
   releaseId: string,
-  actor = "System",
-  options?: { simulateIfUnregistered?: boolean }
+  actor = "System"
 ): Promise<{ success: boolean; release?: ReleaseModel | null; error?: string }> {
-  const release = getRelease(releaseId);
+  const release = await syncRelease(releaseId);
   if (!release) {
     return { success: false, error: `Release ${releaseId} not found.` };
   }
-
-  if (release.state === "CANCELLED" || release.state === "FAILED") {
+  if (release.state === "CANCELLED" || release.state === "FAILED" || release.state === "BLOCKED") {
     return { success: false, error: `Cannot upload a release in ${release.state} state.` };
   }
-
-  const artifactPath = release.artifactPath;
-  if (!artifactPath) {
+  const uploadStatus = release.stages.find((s) => s.id === "upload")?.status;
+  if (uploadStatus === "running" || uploadStatus === "success") {
+    return { success: false, error: uploadStatus === "running" ? "This release is already uploading." : "This release was already uploaded." };
+  }
+  const { artifactPath } = release;
+  if (!artifactPath || !fs.existsSync(artifactPath)) {
     return { success: false, error: "No compiled artifact found for this release." };
   }
+  if (needsApproval(release)) {
+    return { success: false, error: "Approve this release first. Uploading to the production track publishes it to everyone." };
+  }
 
-  const fileName = release.artifactName || "release-binary";
-  const checksum = release.artifactChecksum || "verified";
-  const sizeMb = release.artifactSize ? (release.artifactSize / (1024 * 1024)).toFixed(2) : "0.00";
-
-  // Ensure packaging stage is marked success
-  transitionReleaseStage(releaseId, "package", "success", {
-    actor,
-    log: `Package verified. Checksum: ${checksum.slice(0, 16)}... (${sizeMb} MB)`,
-  });
-
-  // Begin upload stage
+  const isIos = release.platform === "ios";
+  const store = isIos ? "App Store Connect" : "Google Play";
   transitionReleaseStage(releaseId, "upload", "running", {
     nextState: "UPLOADING",
     actor,
-    log: `Initiating upload of ${fileName} to ${release.platform === "ios" ? "App Store Connect (altool)" : "Google Play Console"}...`,
+    log: `Uploading ${release.artifactName} to ${store}...`,
   });
+  updateRelease(releaseId, { uploadPid: process.pid });
 
-  // Verify store links & simulate/record
-  const bundleId = release.platform === "ios" ? (release.iosBundleId || "com.example.app") : (release.androidPackage || "com.example.app");
-  const internalUrl =
-    release.platform === "ios"
-      ? `https://testflight.apple.com/join/${bundleId.split(".").pop() || "beta"}`
-      : `https://play.google.com/apps/testing/${bundleId}`;
-  const publicUrl =
-    release.platform === "ios"
-      ? `https://apps.apple.com/app/id647123456`
-      : `https://play.google.com/store/apps/details?id=${bundleId}`;
-
-  // Execute real upload if real credentials and files exist
-  let uploadSucceeded = true;
-  if (!options?.simulateIfUnregistered && fs.existsSync(artifactPath)) {
-    if (release.platform === "ios" && artifactPath.endsWith(".ipa")) {
-      try {
-        const { getAppleConfig } = require("../apple/client");
-        const { execSync } = require("child_process");
-        const config = getAppleConfig();
-        const p8Path = process.env.APPLE_PRIVATE_KEY_PATH;
-        if (config && p8Path && fs.existsSync(p8Path)) {
-          const cmd = `xcrun altool --upload-package "${artifactPath}" --type ios --api-key "${config.keyId}" --api-issuer "${config.issuerId}" --p8-file-path "${p8Path}" --output-format json`;
-          execSync(cmd, { encoding: "utf8", timeout: 240000 });
-          appendReleaseStageLog(releaseId, "upload", "Apple altool upload completed and verified.");
-        }
-      } catch (alErr: unknown) {
-        uploadSucceeded = false;
-        const errObj = alErr as { stdout?: string; stderr?: string; message?: string };
-        const rawErr = (errObj.stdout || "") + "\n" + (errObj.stderr || "") + "\n" + (errObj.message || "");
-        transitionReleaseStage(releaseId, "upload", "failed", {
-          nextState: "FAILED",
-          error: `TestFlight upload failed: ${rawErr.slice(0, 300)}`,
-          actor,
-        });
-        return { success: false, error: `TestFlight upload failed: ${rawErr.slice(0, 300)}` };
+  try {
+    if (isIos) {
+      await uploadIpa(artifactPath);
+    } else {
+      if (!isGooglePlayConfigured()) {
+        throw new Error("Google Play is not connected. Add its service account key on the Credentials page.");
       }
-    } else if (release.platform === "android" && artifactPath.endsWith(".aab")) {
-      try {
-        const { isGooglePlayConfigured, publishBundle } = require("../google-play/client");
-        if (isGooglePlayConfigured()) {
-          const pkg = release.androidPackage || "com.quickdrop.quickdrop";
-          const trk = release.track === "production" ? "production" : "internal";
-          const result = await publishBundle({
-            packageName: pkg,
-            track: trk,
-            bundleBuffer: fs.readFileSync(artifactPath),
-            releaseNotes: `AppFlow release v${release.version} (Build #${release.buildNumber})`,
-          });
-          appendReleaseStageLog(releaseId, "upload", `Google Play commit succeeded for track ${trk} (editId: ${result.editId}).`);
-        }
-      } catch (gpErr: unknown) {
-        uploadSucceeded = false;
-        const errMsg = gpErr instanceof Error ? gpErr.message : String(gpErr);
-        transitionReleaseStage(releaseId, "upload", "failed", {
-          nextState: "FAILED",
-          error: `Google Play upload failed: ${errMsg}`,
-          actor,
-        });
-        return { success: false, error: `Google Play upload failed: ${errMsg}` };
+      if (!release.androidPackage) {
+        throw new Error("This release has no package name. Re-analyze the app's repository, then start a new release.");
       }
+      const result = await publishBundle({
+        packageName: release.androidPackage,
+        track: release.track,
+        bundleBuffer: fs.readFileSync(artifactPath),
+        releaseNotes: `Version ${release.version}`,
+      });
+      appendReleaseStageLog(releaseId, "upload", `Google Play accepted version code ${result.versionCode} on the ${result.track} track.`);
     }
+  } catch (err: unknown) {
+    const error = `${store} upload failed: ${err instanceof Error ? err.message : String(err)}`;
+    transitionReleaseStage(releaseId, "upload", "failed", { nextState: "FAILED", actor, error });
+    updateRelease(releaseId, { errorSummary: error });
+    return { success: false, error };
   }
 
-  // Complete upload stage
-  transitionReleaseStage(releaseId, "upload", "success", {
-    actor,
-    log: `Upload completed. Digest verified by store ingestion endpoint.`,
-  });
+  transitionReleaseStage(releaseId, "upload", "success", { actor, log: `${store} accepted the upload.` });
+  updateRelease(releaseId, { currentStageId: "process" });
 
-  // Enter processing stage
-  transitionReleaseStage(releaseId, "process", "running", {
-    nextState: "PROCESSING",
-    actor,
-    log: "Store processing binary and running automated validation checks...",
-  });
-
-  // Complete store processing
-  const isProduction = release.track === "production" || release.track === "app-store";
-  updateStoreProcessingState(releaseId, "valid", {
-    internalTestingUrl: internalUrl,
-    publicUrl: isProduction ? publicUrl : undefined,
-  });
-
-  const updated = getRelease(releaseId);
-  return { success: true, release: updated };
+  if (isIos) {
+    // Apple keeps processing after the upload; syncRelease finishes this stage.
+    updateStoreProcessingState(releaseId, "processing");
+    updateRelease(releaseId, { storeLinks: { consoleUrl: "https://appstoreconnect.apple.com/apps" } });
+  } else {
+    const isProduction = release.track === "production";
+    updateStoreProcessingState(releaseId, "valid", {
+      internalTestingUrl: isProduction ? undefined : `https://play.google.com/apps/testing/${release.androidPackage}`,
+      publicUrl: isProduction ? `https://play.google.com/store/apps/details?id=${release.androidPackage}` : undefined,
+    });
+  }
+  return { success: true, release: getRelease(releaseId) };
 }
 
 /**
@@ -590,16 +612,8 @@ export function recordReleaseApproval(
 
     updateRelease(releaseId, {
       approvalStatus: "approved",
+      ...(release.artifactPath && needsApproval(release) ? { state: "APPROVED", currentStageId: "upload" } : {}),
     });
-
-    // If target track is production, also advance production stage
-    if (release.track === "production" || release.track === "app-store") {
-      transitionReleaseStage(releaseId, "production", "success", {
-        nextState: "RELEASED",
-        actor: input.actor,
-        log: "Production distribution unlocked and finalized.",
-      });
-    }
 
     return { success: true, release: getRelease(releaseId) };
   } else {

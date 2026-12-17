@@ -9,7 +9,7 @@ describe("AppFlow CLI Interface", () => {
   beforeEach(() => {
     logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
     errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    exitSpy = vi.spyOn(process, "exit").mockImplementation((() => {}) as any);
+    exitSpy = vi.spyOn(process, "exit").mockImplementation((() => {}) as unknown as typeof process.exit);
   });
 
   afterEach(() => {
@@ -25,10 +25,22 @@ describe("AppFlow CLI Interface", () => {
 
   it("prints help when called with --help", async () => {
     await main(["--help"]);
-    const output = logSpy.mock.calls.map((c) => c[0]).join("\n");
+    const output = logSpy.mock.calls.map((c: unknown[]) => c[0]).join("\n");
     expect(output).toContain("AppFlow CLI");
     expect(output).toContain("USAGE");
     expect(output).toContain("COMMANDS");
+  });
+
+  it("reads doctor credentials from the remote server", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
+      String(url).endsWith("/api/credentials")
+        ? Response.json({ providers: { github: { configured: true } } })
+        : Response.json({ tools: {} })
+    );
+    await main(["doctor", "--json", "--url", "http://appflow.test"]);
+    const parsed = JSON.parse(logSpy.mock.calls[0][0] as string);
+    expect(parsed.credentials.github.configured).toBe(true);
+    fetchSpy.mockRestore();
   });
 
   it("executes doctor with --json", async () => {

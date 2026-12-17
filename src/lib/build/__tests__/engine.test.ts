@@ -1,35 +1,43 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { execFileSync } from "child_process";
 import { runAndroidBuildPipeline } from "../engine";
 import { getServerBuild } from "../store";
 import fs from "fs";
+import os from "os";
 import path from "path";
+import { pathToFileURL } from "url";
 
+let fixtureRoot: string;
+
+// Redirect the engine's GitHub clone to a local repo so the test needs no token or network.
 beforeAll(() => {
-  const envPath = path.join(process.cwd(), ".env.local");
-  if (fs.existsSync(envPath)) {
-    const lines = fs.readFileSync(envPath, "utf-8").split("\n");
-    for (const l of lines) {
-      const trimmed = l.trim();
-      if (!trimmed || trimmed.startsWith("#")) continue;
-      const eqIdx = trimmed.indexOf("=");
-      if (eqIdx > 0) {
-        const key = trimmed.slice(0, eqIdx).trim();
-        const val = trimmed.slice(eqIdx + 1).trim();
-        if (!process.env[key]) {
-          process.env[key] = val;
-        }
-      }
-    }
-  }
+  fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), "appflow-engine-"));
+  const repoDir = path.join(fixtureRoot, "acme/web-project.git");
+  fs.mkdirSync(repoDir, { recursive: true });
+  fs.writeFileSync(path.join(repoDir, "package.json"), "{}");
+
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: repoDir, stdio: "pipe" });
+  git("init", "-b", "main");
+  git("add", ".");
+  git("-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "commit", "-m", "init");
+
+  vi.stubEnv("GITHUB_TOKEN", "test-token");
+  vi.stubEnv("GIT_CONFIG_COUNT", "1");
+  vi.stubEnv("GIT_CONFIG_KEY_0", `url.${pathToFileURL(fixtureRoot).href}/.insteadOf`);
+  vi.stubEnv("GIT_CONFIG_VALUE_0", "https://x-access-token:test-token@github.com/");
+});
+
+afterAll(() => {
+  vi.unstubAllEnvs();
+  fs.rmSync(fixtureRoot, { recursive: true, force: true });
 });
 
 describe("Build Engine Integration: Non-Android Repository Blocked Behavior", () => {
   it("transitions to 'blocked' status (not 'success') when repo lacks android/ directory (Finding #11, #14)", async () => {
-    // Hari9885/web-data-toolkit on main branch is a web project with no android/ folder
     const build = await runAndroidBuildPipeline({
       appId: "test_web_app",
       appName: "Non Android App",
-      repositoryId: "Hari9885/web-data-toolkit",
+      repositoryId: "acme/web-project",
       branch: "main",
       platform: "android",
       buildMode: "release-aab",

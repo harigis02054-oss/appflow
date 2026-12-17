@@ -17,8 +17,9 @@ export default function NewAppForm() {
   const [analysis, setAnalysis] = useState<RepositoryAnalysis | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [analyzedRepo, setAnalyzedRepo] = useState("");
   const [appName, setAppName] = useState("");
-  const [defaultBranch, setDefaultBranch] = useState("main");
+  const [defaultBranch, setDefaultBranch] = useState("");
 
   function parseRepo(input: string): { owner: string; repo: string; fullName: string } | null {
     if (!input) return null;
@@ -36,7 +37,7 @@ export default function NewAppForm() {
     return null;
   }
 
-  async function runAnalysis(rawInput: string) {
+  async function runAnalysis(rawInput: string, projectPath?: string) {
     const parsed = parseRepo(rawInput);
     if (!parsed) {
       setError('Enter a repository as "owner/repo" or full GitHub URL');
@@ -50,11 +51,17 @@ export default function NewAppForm() {
     setAnalysis(null);
     try {
       const res = await fetch(
-        `/api/github/repos/${owner}/${repo}/analyze?ref=${defaultBranch}`
+        `/api/github/repos/${owner}/${repo}/analyze?${new URLSearchParams({
+          // A branch typed for one repository does not apply to another.
+          ref: analysis && fullName === analyzedRepo ? defaultBranch : "",
+          ...(projectPath !== undefined ? { path: projectPath } : {}),
+        })}`
       );
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Analysis failed");
       setAnalysis(data.analysis);
+      setAnalyzedRepo(fullName);
+      setDefaultBranch(data.analysis.branch);
       if (!appName || appName === owner) setAppName(repo);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Analysis failed");
@@ -89,6 +96,7 @@ export default function NewAppForm() {
       repositoryId: fullName,
       version: analysis.currentVersion ?? "1.0.0",
       androidBuildNumber: analysis.versionCode ?? 1,
+      iosBuildNumber: analysis.versionCode ?? 1,
       androidPackage: analysis.androidPackage,
       iosBundleId: analysis.iosBundleId,
       analysis,
@@ -159,10 +167,28 @@ export default function NewAppForm() {
               )}
               {!analysis.hasAndroid && !analysis.hasIOS && (
                 <p className="text-[12px] text-slate-500 dark:text-slate-400">
-                  No Android or iOS project detected at the repository root.
+                  No Android or iOS app was found in this repository.
                 </p>
               )}
             </div>
+
+            {(analysis.projectPaths?.length ?? 0) > 1 && (
+              <div>
+                <label htmlFor="project-path" className="block text-[12px] font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                  This repository has several apps. Which one is this?
+                </label>
+                <select
+                  id="project-path"
+                  value={analysis.projectPath}
+                  onChange={(e) => runAnalysis(repoInput, e.target.value)}
+                  className="w-full bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-[13px] mono text-slate-900 dark:text-slate-100"
+                >
+                  {analysis.projectPaths!.map((p) => (
+                    <option key={p} value={p}>{p || "(repository root)"}</option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-3 text-[12px] pt-2 border-t border-slate-100 dark:border-[#222734]">
               <div>
@@ -174,7 +200,7 @@ export default function NewAppForm() {
                     >
                       {c.found ? "✓" : "✗"}
                     </span>
-                    <span className="text-slate-600 dark:text-slate-300 text-[11.5px]">{c.label}</span>
+                    <span title={c.path} className="text-slate-600 dark:text-slate-300 text-[11.5px]">{c.label}</span>
                   </div>
                 ))}
               </div>

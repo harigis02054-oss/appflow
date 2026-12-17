@@ -247,7 +247,7 @@ export default function AppStoreListingPage({
 
               <div>
                 <label className="block font-mono text-[11px] text-slate-500 dark:text-slate-400 uppercase font-semibold mb-1.5">
-                  Release Notes (What's new in this release)
+                  Release Notes (What&apos;s new in this release)
                 </label>
                 <textarea
                   rows={3}
@@ -397,9 +397,9 @@ export default function AppStoreListingPage({
                 </h4>
                 <ul className="list-disc ml-4 space-y-1 text-xs text-slate-600 dark:text-slate-400">
                   <li><strong>App Icon:</strong> 1024 x 1024 px, 72 dpi, RGB, flat, no transparency.</li>
-                  <li><strong>6.7" iPhone Display:</strong> 1290 x 2796 px (portrait).</li>
-                  <li><strong>6.5" iPhone Display:</strong> 1242 x 2688 px (portrait).</li>
-                  <li><strong>12.9" iPad Pro Display:</strong> 2048 x 2732 px (portrait).</li>
+                  <li><strong>6.7&quot; iPhone Display:</strong> 1290 x 2796 px (portrait).</li>
+                  <li><strong>6.5&quot; iPhone Display:</strong> 1242 x 2688 px (portrait).</li>
+                  <li><strong>12.9&quot; iPad Pro Display:</strong> 2048 x 2732 px (portrait).</li>
                 </ul>
               </div>
             </div>

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { analyzeRepository } from "@/lib/github/detect";
+import { syncEnvFromRequest } from "@/lib/credentials/manager";
 import { GitHubNotConfiguredError, GitHubApiError } from "@/lib/github/client";
 
 export async function GET(
@@ -7,10 +8,12 @@ export async function GET(
   { params }: { params: Promise<{ owner: string; repo: string }> }
 ) {
   const { owner, repo } = await params;
-  const ref = request.nextUrl.searchParams.get("ref") ?? undefined;
+  const ref = request.nextUrl.searchParams.get("ref") || undefined;
+  const projectPath = request.nextUrl.searchParams.get("path") ?? undefined;
 
   try {
-    const analysis = await analyzeRepository(owner, repo, ref);
+    syncEnvFromRequest(request);
+    const analysis = await analyzeRepository(owner, repo, ref, projectPath);
     return NextResponse.json({ analysis });
   } catch (err) {
     if (err instanceof GitHubNotConfiguredError) {

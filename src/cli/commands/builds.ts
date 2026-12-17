@@ -1,6 +1,7 @@
 import { AppFlowClient } from "../client";
 import { colors, statusPill, renderTable, formatDuration, badge } from "../ui";
-import type { BuildMode, Platform } from "../../lib/types";
+import type { BuildMode } from "../../lib/build/store";
+import type { Platform } from "../../lib/types";
 
 export async function runBuildsCommand(
   client: AppFlowClient,
@@ -28,7 +29,7 @@ export async function runBuildsCommand(
       `v${b.version || "1.0.0"} (#${b.buildNumber || 1})`,
       b.branch || "main",
       formatDuration(b.durationMs),
-      b.createdAt ? new Date(b.createdAt).toLocaleDateString() : "-",
+      b.startedAt ? new Date(b.startedAt).toLocaleDateString() : "-",
     ]);
 
     renderTable(["Build ID", "App", "Platform", "Status", "Version", "Branch", "Duration", "Date"], rows);
@@ -66,7 +67,7 @@ export async function runBuildsCommand(
       ["Version", `v${build.version} (#${build.buildNumber})`],
       ["Duration", formatDuration(build.durationMs)],
       ["Artifact", build.artifactPath || "-"],
-      ["Error / Reason", build.error || "-"],
+      ["Error / Reason", build.errorSummary || "-"],
       ["Started", build.startedAt ? new Date(build.startedAt).toLocaleString() : "-"],
       ["Completed", build.completedAt ? new Date(build.completedAt).toLocaleString() : "-"],
     ];
@@ -89,10 +90,11 @@ export async function runBuildsCommand(
     }
 
     const platform = ((flags.platform as string) || "android") as Platform;
-    const branch = (flags.branch as string) || "main";
-    const mode = ((flags.mode as string) || (platform === "ios" ? "release-ipa" : "release-aab")) as BuildMode;
+    const branch = (flags.branch as string) || app.analysis?.branch || "main";
+    const requestedMode = flags.mode === "local" || flags.mode === "remote" ? undefined : flags.mode;
+    const mode = (requestedMode || (platform === "ios" ? "release-ipa" : "release-aab")) as BuildMode;
     const version = (flags.version as string) || app.version || "1.0.0";
-    const buildNumber = flags.buildNumber ? Number(flags.buildNumber) : (app.androidBuildNumber || 1) + 1;
+    const buildNumber = flags.buildNumber ? Number(flags.buildNumber) : ((platform === "ios" ? app.iosBuildNumber : app.androidBuildNumber) || 1) + 1;
 
     console.log(
       `${badge(`Triggering ${platform.toUpperCase()} build for ${app.name} (${branch})...`, "info")}`
@@ -107,6 +109,7 @@ export async function runBuildsCommand(
       buildMode: mode,
       version,
       buildNumber,
+      projectPath: app.analysis?.projectPath,
     });
 
     if (isJson) {

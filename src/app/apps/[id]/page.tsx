@@ -66,40 +66,7 @@ export default function AppDetailPage({
           return;
         }
 
-        // Fallback: restore app record from server builds if not yet recorded
-        return fetch("/api/builds")
-          .then((r) => (r.ok ? r.json() : null))
-          .then((buildData) => {
-            if (buildData && Array.isArray(buildData.builds) && buildData.builds.length > 0) {
-              interface ServerBuildSummary {
-                appId: string;
-                appName: string;
-                repositoryId: string;
-                version: string;
-                buildNumber: number;
-              }
-              const match =
-                buildData.builds.find((b: ServerBuildSummary) => b.appId === id) ||
-                buildData.builds.find((b: ServerBuildSummary) => b.appName === "QuickDrop") ||
-                buildData.builds[0];
-
-              if (match) {
-                const restored = createApp({
-                  id,
-                  name: match.appName || "QuickDrop",
-                  repositoryId: match.repositoryId || "harigis02054-oss/QuickDrop",
-                  version: match.version || "1.0.0",
-                  androidBuildNumber: match.buildNumber || 1,
-                  androidPackage: "com.quickdrop.quickdrop",
-                });
-                setApp(restored);
-                setRepo(getRepository(restored.repositoryId));
-                setBuilds(getBuildsForApp(restored.id));
-                return;
-              }
-            }
-            setApp(undefined);
-          });
+        setApp(undefined);
       })
       .catch(() => setApp(undefined));
   }
@@ -204,11 +171,14 @@ export default function AppDetailPage({
   async function reanalyze() {
     if (!app) return;
     const [owner, name] = app.repositoryId.split("/");
-    const branch = repo?.defaultBranch || "main";
+    const branch = repo?.defaultBranch || app.analysis?.branch || "";
     setReanalyzing(true);
     try {
       const res = await fetch(
-        `/api/github/repos/${owner}/${name}/analyze?ref=${encodeURIComponent(branch)}`
+        `/api/github/repos/${owner}/${name}/analyze?${new URLSearchParams({
+          ref: branch,
+          ...(app.analysis?.projectPath !== undefined ? { path: app.analysis.projectPath } : {}),
+        })}`
       );
       const data = await res.json();
       if (res.ok && data.analysis) {
@@ -217,7 +187,8 @@ export default function AppDetailPage({
           androidPackage: data.analysis.androidPackage || app.androidPackage,
           iosBundleId: data.analysis.iosBundleId || app.iosBundleId,
           version: data.analysis.currentVersion || app.version,
-          androidBuildNumber: data.analysis.versionCode || app.androidBuildNumber,
+          // Stores reject reused build numbers, so never go backwards.
+          androidBuildNumber: Math.max(data.analysis.versionCode || 1, app.androidBuildNumber),
         });
         logActivity(`Re-analyzed ${app.name}`, "info", app.id);
         refresh();
@@ -301,7 +272,7 @@ export default function AppDetailPage({
 
     if (publishBuildId) {
       updateBuild(publishBuildId, {
-        googlePlayPublishStatus: "success",
+        googlePlayPublishStatus: result.isSimulated ? "simulated" : "success",
         googlePlayPublishedTrack: result.track,
       });
     }
@@ -324,9 +295,12 @@ export default function AppDetailPage({
     setTestingGooglePlay(true);
     setGooglePlayTestResult(null);
 
-    const pkg =
-      app.androidPackage ||
-      `com.${app.name.toLowerCase().replace(/[^a-z0-9]/g, "")}.app`;
+    const pkg = app.androidPackage;
+    if (!pkg) {
+      setGooglePlayTestResult({ success: false, message: "No package name found. Re-analyze the repository first." });
+      setTestingGooglePlay(false);
+      return;
+    }
 
     try {
       const res = await fetch("/api/google-play/verify", {
@@ -349,10 +323,10 @@ export default function AppDetailPage({
 
         if (authData.valid) {
           setGooglePlayTestResult({
-            success: true,
-            message: `Service account verified! Ready to publish to Google Play.`,
+            success: false,
+            message: `Your service account works, but it cannot access '${pkg}': ${data.message || data.error}. Create the app in Play Console and invite the service account to it.`,
           });
-          updateApp(app.id, { googlePlayConnection: "connected" });
+          updateApp(app.id, { googlePlayConnection: "not-connected" });
         } else {
           setGooglePlayTestResult({
             success: false,
@@ -656,7 +630,7 @@ export default function AppDetailPage({
               <div className="flex justify-between pb-1.5 border-b border-slate-100 dark:border-[#222734]">
                 <dt className="text-slate-500 dark:text-slate-400">Android package</dt>
                 <dd className="mono text-slate-900 dark:text-slate-100 truncate max-w-[170px]">
-                  {app.androidPackage ?? "com.example.app"}
+                  {app.androidPackage ?? "—"}
                 </dd>
               </div>
               <div className="flex justify-between pb-1.5 border-b border-slate-100 dark:border-[#222734]">

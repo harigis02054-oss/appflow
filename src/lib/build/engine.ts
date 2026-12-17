@@ -1,8 +1,11 @@
-import { spawn, ChildProcess, execSync } from "child_process";
+import { spawn, ChildProcess, execFileSync } from "child_process";
 import fs from "fs";
 import path from "path";
 import {
   saveServerBuild,
+  getServerBuild,
+  listServerBuilds,
+  failInterruptedBuilds,
   updateServerBuild,
   appendServerLog,
   ServerBuildRecord,
@@ -16,14 +19,18 @@ import {
   detectFlutterPath,
   detectJavaHome,
 } from "./preflight";
+import { prepareWorkspace, findBuildOutputs } from "./workspace";
+import { packageIosApp } from "./ios-package";
 import {
+  ensureBundleSigned,
   injectWorkspaceSigningConfig,
   sweepStaleSigningFiles,
 } from "./signing";
 import { validateBuildArtifact } from "./validate";
 
 // Startup sweep: scrub any orphaned key.properties left over from prior process crashes
-sweepStaleSigningFiles();
+failInterruptedBuilds();
+if (!listServerBuilds().some((b) => b.status === "running")) sweepStaleSigningFiles();
 
 // Map to track active running child processes for cancellation
 const activeProcesses = new Map<string, ChildProcess>();
@@ -46,6 +53,8 @@ export interface StartBuildParams {
   buildMode?: BuildMode;
   version: string;
   buildNumber: number;
+  /** Which app to build when the repository holds several. */
+  projectPath?: string;
 }
 
 /**
@@ -134,112 +143,81 @@ function getSanitizedBuildEnv(): NodeJS.ProcessEnv {
   return env;
 }
 
-/**
- * Searches the workspace for the real compiled binary produced by Flutter or Gradle.
- */
-function findNativeBuildArtifact(
-  workspaceDir: string,
-  mode: BuildMode,
-  platform: "android" | "ios" = "android"
-): string | null {
-  if (platform === "ios") {
-    // 1. Direct candidate paths
-    const candidatePaths = [
-      path.join(workspaceDir, "build/ios/iphoneos/Runner.app"),
-      path.join(workspaceDir, "build/ios/archive/Runner.xcarchive"),
-      path.join(workspaceDir, "ios/build/Runner.app"),
-    ];
+class BuildCancelledError extends Error {}
 
-    const ipaDir = path.join(workspaceDir, "build/ios/ipa");
-    if (fs.existsSync(ipaDir)) {
-      try {
-        const files = fs.readdirSync(ipaDir);
-        const ipaFile = files.find((f) => f.endsWith(".ipa"));
-        if (ipaFile) return path.join(ipaDir, ipaFile);
-      } catch {
-        // Continue
+const isCancelled = (buildId: string) => getServerBuild(buildId)?.status === "cancelled";
+
+/** Runs one build command, streaming its output into the build log. */
+function runStep(
+  buildId: string,
+  command: string,
+  args: string[],
+  options: { cwd?: string; env: NodeJS.ProcessEnv; failure: string; secret?: string }
+): Promise<void> {
+  if (isCancelled(buildId)) return Promise.reject(new BuildCancelledError());
+  return new Promise((resolve, reject) => {
+    const proc = spawn(command, args, {
+      cwd: options.cwd,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: options.env,
+      detached: true,
+    });
+    activeProcesses.set(buildId, proc);
+
+    let cause = "";
+    let previous = "";
+    const forward = (level: "info" | "warn") => (data: Buffer) => {
+      for (const raw of data.toString().split("\n").filter(Boolean)) {
+        const line = options.secret ? raw.replaceAll(options.secret, "***") : raw;
+        // Keep the tool's own explanation; an exit code alone tells the user nothing.
+        if (/(^|\s)(error|fatal|e)( \([^)]*\))?: /i.test(line) || /What went wrong:/.test(previous)) cause = line.trim().slice(0, 300);
+        previous = line;
+        appendServerLog(buildId, `   ${line}`, level);
       }
-    }
+    };
+    proc.stdout?.on("data", forward("info"));
+    proc.stderr?.on("data", forward("warn"));
+    proc.on("close", (code) => {
+      activeProcesses.delete(buildId);
+      if (isCancelled(buildId)) reject(new BuildCancelledError());
+      else if (code === 0) resolve();
+      else reject(new Error(cause ? `${options.failure}: ${cause}` : `${options.failure} (exit code ${code})`));
+    });
+    proc.on("error", (err) => {
+      activeProcesses.delete(buildId);
+      reject(err);
+    });
+  });
+}
 
-    for (const p of candidatePaths) {
-      if (fs.existsSync(p)) return p;
-    }
-
-    // 2. Fallback recursive search for .ipa or .app
-    const buildOutputs = path.join(workspaceDir, "build");
-    if (fs.existsSync(buildOutputs)) {
-      const queue = [buildOutputs];
-      while (queue.length > 0) {
-        const current = queue.shift()!;
-        try {
-          const entries = fs.readdirSync(current, { withFileTypes: true });
-          for (const entry of entries) {
-            const full = path.join(current, entry.name);
-            if (entry.isFile() && entry.name.endsWith(".ipa")) {
-              return full;
-            }
-            if (entry.isDirectory()) {
-              if (entry.name.endsWith(".app") && !entry.name.includes("intermediate")) {
-                return full;
-              }
-              if (!entry.name.includes("intermediates") && !entry.name.includes("Pods")) {
-                queue.push(full);
-              }
-            }
-          }
-        } catch {
-          // Continue search
-        }
-      }
-    }
-    return null;
-  }
-
-  const isAab = mode === "release-aab";
-  const candidatePaths = isAab
-    ? [
-        path.join(workspaceDir, "build/app/outputs/bundle/release/app-release.aab"),
-        path.join(workspaceDir, "build/app/outputs/bundle/release/app.aab"),
-        path.join(workspaceDir, "android/app/build/outputs/bundle/release/app-release.aab"),
-        path.join(workspaceDir, "android/app/build/outputs/bundle/release/app.aab"),
-      ]
-    : [
-        path.join(workspaceDir, "build/app/outputs/flutter-apk/app-release.apk"),
-        path.join(workspaceDir, "build/app/outputs/apk/release/app-release.apk"),
-        path.join(workspaceDir, "android/app/build/outputs/apk/release/app-release.apk"),
-      ];
-
-  for (const p of candidatePaths) {
-    if (fs.existsSync(p)) return p;
-  }
-
-  // Fallback: search recursively in build directory
-  const buildOutputs = path.join(workspaceDir, "build");
-  if (fs.existsSync(buildOutputs)) {
-    const ext = isAab ? ".aab" : ".apk";
-    const queue = [buildOutputs];
-    while (queue.length > 0) {
-      const current = queue.shift()!;
-      try {
-        const entries = fs.readdirSync(current, { withFileTypes: true });
-        for (const entry of entries) {
-          const full = path.join(current, entry.name);
-          if (entry.isDirectory() && !entry.name.includes("intermediates")) {
-            queue.push(full);
-          } else if (
-            entry.isFile() &&
-            entry.name.endsWith(ext) &&
-            !entry.name.includes("intermediate")
-          ) {
-            return full;
-          }
-        }
-      } catch {
-        // Continue search
-      }
+/** Installs JavaScript dependencies with whichever package manager the project locks to. */
+async function installJsDependencies(buildId: string, workspaceDir: string, appDir: string, env: NodeJS.ProcessEnv) {
+  const managers: [lockfile: string, command: string, args: string[]][] = [
+    ["pnpm-lock.yaml", "pnpm", ["install", "--frozen-lockfile"]],
+    ["yarn.lock", "yarn", ["install"]],
+    ["package-lock.json", "npm", ["ci"]],
+  ];
+  // In a monorepo the lockfile sits in a parent folder.
+  for (let dir = appDir; ; dir = path.dirname(dir)) {
+    const match = managers.find(([lockfile]) => fs.existsSync(path.join(dir, lockfile)));
+    if (match || dir === workspaceDir) {
+      const [, command, args] = match ?? ["", "npm", ["install"]];
+      const cwd = match ? dir : appDir;
+      appendServerLog(buildId, `   Executing '${command} ${args.join(" ")}'...`, "info");
+      return runStep(buildId, command, args, { cwd, env, failure: `${command} install failed` });
     }
   }
-  return null;
+}
+
+function pickScheme(container: string[], cwd: string, projectName: string): string {
+  const output = execFileSync("xcodebuild", ["-list", "-json", ...container], { cwd, encoding: "utf8", timeout: 180_000 });
+  const info = JSON.parse(output.slice(output.indexOf("{")));
+  const schemes: string[] = (info.workspace ?? info.project)?.schemes ?? [];
+  const scheme = schemes.includes(projectName)
+    ? projectName
+    : schemes.find((s) => !/tests?$|^Pods|extension|widget/i.test(s));
+  if (!scheme) throw new Error("The Xcode project has no app scheme. Open it in Xcode and share its scheme.");
+  return scheme;
 }
 
 /**
@@ -315,126 +293,68 @@ async function executeBuildPipeline(buildId: string, params: StartBuildParams) {
     const cloneUrl = `https://x-access-token:${token}@github.com/${params.repositoryId}.git`;
     const sanitizedEnv = getSanitizedBuildEnv();
 
-    let gitSuccess = false;
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const proc = spawn(
-          "git",
-          ["clone", "--depth", "1", "--branch", branch, cloneUrl, workspaceDir],
-          {
-            stdio: ["ignore", "pipe", "pipe"],
-            env: sanitizedEnv,
-            detached: true,
-          }
-        );
-
-        activeProcesses.set(buildId, proc);
-
-        proc.stdout?.on("data", (d) => {
-          const lines = d.toString().split("\n").filter(Boolean);
-          lines.forEach((line: string) =>
-            appendServerLog(buildId, `   ${line.replace(token, "***")}`, "info")
-          );
-        });
-
-        proc.stderr?.on("data", (d) => {
-          const lines = d.toString().split("\n").filter(Boolean);
-          lines.forEach((line: string) =>
-            appendServerLog(buildId, `   ${line.replace(token, "***")}`, "info")
-          );
-        });
-
-        proc.on("close", (code) => {
-          activeProcesses.delete(buildId);
-          if (code === 0) {
-            gitSuccess = true;
-            resolve();
-          } else {
-            reject(new Error(`git clone exited with code ${code}`));
-          }
-        });
-        proc.on("error", (err) => {
-          activeProcesses.delete(buildId);
-          reject(err);
-        });
-      });
-    } catch (cloneErr: unknown) {
-      throw new Error(
-        `Git clone failed: ${cloneErr instanceof Error ? cloneErr.message : String(cloneErr)}`
-      );
-    }
+    const repoUrl = `https://github.com/${params.repositoryId}.git`;
+    await runStep(buildId, "git", ["clone", "--depth", "1", "--branch", branch, cloneUrl, workspaceDir], {
+      env: sanitizedEnv,
+      failure: "Git clone failed",
+      secret: token,
+    });
+    // Git remembers the clone URL; without this the project's build scripts could read the token.
+    execFileSync("git", ["remote", "set-url", "origin", repoUrl], { cwd: workspaceDir });
 
     let commitSha: string | undefined;
     let commitMessage: string | undefined;
     let commitAuthor: string | undefined;
 
-    if (gitSuccess) {
-      try {
-        commitSha = execSync("git rev-parse --short HEAD", {
-          cwd: workspaceDir,
-          encoding: "utf8",
-        }).trim();
-        commitMessage = execSync("git log -1 --pretty=%s", {
-          cwd: workspaceDir,
-          encoding: "utf8",
-        }).trim();
-        commitAuthor = execSync("git log -1 --pretty=%an", {
-          cwd: workspaceDir,
-          encoding: "utf8",
-        }).trim();
-
-        appendServerLog(
-          buildId,
-          `   ✓ Cloned commit: ${commitSha} ("${commitMessage}") by ${commitAuthor}`,
-          "info"
-        );
-        updateServerBuild(buildId, { commitSha, commitMessage, commitAuthor });
-      } catch {
-        appendServerLog(buildId, `   ✓ Repository successfully cloned to workspace.`, "info");
-      }
+    try {
+      const git = (...args: string[]) => execFileSync("git", args, { cwd: workspaceDir, encoding: "utf8" }).trim();
+      commitSha = git("rev-parse", "--short", "HEAD");
+      commitMessage = git("log", "-1", "--pretty=%s");
+      commitAuthor = git("log", "-1", "--pretty=%an");
+      appendServerLog(buildId, `   ✓ Cloned commit: ${commitSha} ("${commitMessage}") by ${commitAuthor}`, "info");
+      updateServerBuild(buildId, { commitSha, commitMessage, commitAuthor });
+    } catch {
+      appendServerLog(buildId, `   ✓ Repository successfully cloned to workspace.`, "info");
     }
 
     // ── Step 3: Project Analysis & Configuration Validation ───────────────
     appendServerLog(buildId, `[3/6] 🔎 Validating Project Configuration...`, "step");
-    const hasAndroidDir = fs.existsSync(path.join(workspaceDir, "android"));
-    const hasIosDir = fs.existsSync(path.join(workspaceDir, "ios"));
-    const hasPubspec = fs.existsSync(path.join(workspaceDir, "pubspec.yaml"));
+    const { layout, moved } = await prepareWorkspace(workspaceDir, params.projectPath);
+    const { android, ios } = layout;
+    const inWorkspace = (p: string) => path.join(workspaceDir, p);
+    const projectDir = inWorkspace(layout.root);
+    const isFlutter = layout.framework === "flutter";
+    const isIos = params.platform === "ios";
     const flutterBin = detectFlutterPath();
 
-    appendServerLog(
-      buildId,
-      `   • Framework: ${hasPubspec ? "Flutter Mobile Project" : "Native Mobile Project"}`,
-      "info"
-    );
+    appendServerLog(buildId, `   • Framework: ${layout.framework}`, "info");
+    appendServerLog(buildId, `   • App folder: ${layout.root || "repository root"}`, "info");
+    if (layout.roots.length > 1) {
+      appendServerLog(buildId, `   • This repository has several apps (${layout.roots.join(", ")}). Building '${layout.root}'.`, "warn");
+    }
+    for (const move of moved) appendServerLog(buildId, `   • Moved into place for this build: ${move}`, "info");
+    appendServerLog(buildId, `   • Android project: ${android ? android.buildFile : "Not detected"}`, android || isIos ? "info" : "warn");
+    appendServerLog(buildId, `   • iOS project: ${ios ? ios.xcodeproj : "Not detected"}`, ios || !isIos ? "info" : "warn");
 
-    let canRunNativeBuild = false;
+    const gradlew = android && path.join(inWorkspace(android.gradleRoot), "gradlew");
     let missingReason = "";
-
-    if (params.platform === "ios") {
-      appendServerLog(buildId, `   • iOS directory: ${hasIosDir ? "Present" : "Not detected"}`, hasIosDir ? "info" : "warn");
-      if (!hasIosDir) {
-        missingReason = `Repository lacks an ios/ directory. iOS builds require a mobile project.`;
-      } else if (!toolchain.readyForIosBuild) {
-        missingReason = `Host iOS toolchain not ready: ${toolchain.details.join("; ")}`;
-      } else if (hasPubspec && !flutterBin) {
-        missingReason = `Flutter executable not found on host path.`;
-      } else {
-        canRunNativeBuild = true;
-      }
-    } else {
-      appendServerLog(buildId, `   • Android directory: ${hasAndroidDir ? "Present" : "Not detected"}`, hasAndroidDir ? "info" : "warn");
-      if (!hasAndroidDir) {
-        missingReason = `Repository lacks an android/ directory. Android builds require a mobile project.`;
-      } else if (!toolchain.readyForAndroidBuild) {
-        missingReason = `Host toolchain not ready: ${toolchain.details.join("; ")}`;
-      } else if (hasPubspec && !flutterBin) {
-        missingReason = `Flutter executable not found on host path.`;
-      } else {
-        canRunNativeBuild = true;
-      }
+    if (params.projectPath !== undefined && !layout.roots.includes(params.projectPath)) {
+      missingReason = `No app found in folder '${params.projectPath}'. Re-analyze the repository.`;
+    } else if (isIos ? !ios : !android) {
+      missingReason = isIos
+        ? `No iOS app (.xcodeproj) found anywhere in the repository.`
+        : `No android app (build.gradle with the application plugin) found anywhere in the repository.`;
+    } else if (isFlutter && !fs.existsSync(path.join(projectDir, params.platform))) {
+      missingReason = `Flutter needs the ${params.platform} project at '${path.posix.join(layout.root, params.platform)}', and it could not be moved there automatically.`;
+    } else if (isIos ? !toolchain.readyForIosBuild : !toolchain.readyForAndroidBuild) {
+      missingReason = `Host ${isIos ? "iOS " : ""}toolchain not ready: ${toolchain.details.join("; ")}`;
+    } else if (isFlutter && !flutterBin) {
+      missingReason = `Flutter executable not found on host path.`;
+    } else if (!isIos && !isFlutter && !fs.existsSync(gradlew!)) {
+      missingReason = `The Gradle wrapper (gradlew) is missing from '${android!.gradleRoot || "the repository root"}'. Commit it to the repository.`;
     }
 
-    if (!canRunNativeBuild) {
+    if (missingReason) {
       appendServerLog(
         buildId,
         `❌ [BUILD BLOCKED]: Native compilation requirements not met.`,
@@ -453,99 +373,39 @@ async function executeBuildPipeline(buildId: string, params: StartBuildParams) {
     // ── Step 4: Resolve Dependencies (Real Execution, Finding #10) ─────────
     appendServerLog(buildId, `[4/6] 📦 Resolving Project Dependencies...`, "step");
 
-    if (hasPubspec && flutterBin) {
-      appendServerLog(buildId, `   Executing '${flutterBin} pub get'...`, "info");
-      await new Promise<void>((resolve, reject) => {
-        const proc = spawn(flutterBin, ["pub", "get"], {
-          cwd: workspaceDir,
-          stdio: ["ignore", "pipe", "pipe"],
-          env: sanitizedEnv,
-          detached: true,
-        });
-
-        activeProcesses.set(buildId, proc);
-
-        proc.stdout?.on("data", (d) => {
-          const lines = d.toString().split("\n").filter(Boolean);
-          lines.forEach((l: string) => appendServerLog(buildId, `   ${l}`, "info"));
-        });
-
-        proc.stderr?.on("data", (d) => {
-          const lines = d.toString().split("\n").filter(Boolean);
-          lines.forEach((l: string) => appendServerLog(buildId, `   ${l}`, "warn"));
-        });
-
-        proc.on("close", (code) => {
-          activeProcesses.delete(buildId);
-          if (code === 0) {
-            appendServerLog(buildId, `   ✓ 'flutter pub get' completed successfully.`, "info");
-            resolve();
-          } else {
-            reject(new Error(`flutter pub get failed with exit code ${code}`));
-          }
-        });
-
-        proc.on("error", (err) => {
-          activeProcesses.delete(buildId);
-          reject(err);
-        });
+    if (isFlutter) {
+      await runStep(buildId, flutterBin!, ["pub", "get"], {
+        cwd: projectDir,
+        env: sanitizedEnv,
+        failure: "flutter pub get failed",
       });
+    } else if (layout.framework === "react-native") {
+      await installJsDependencies(buildId, workspaceDir, projectDir, sanitizedEnv);
     } else {
-      appendServerLog(
-        buildId,
-        `   Skipping package manager fetch (standalone mobile project).`,
-        "info"
-      );
+      appendServerLog(buildId, `   No package manager step needed for a native project.`, "info");
     }
 
     // ── Step 5: Compile Binary / Package ───────────────────────────
-    if (params.platform === "ios") {
-      appendServerLog(
-        buildId,
-        `[5/6] ⚙️ Compiling iOS Application...`,
-        "step"
-      );
+    const compileStart = Date.now();
+    const versionName = params.version.replace(/^v/, "");
+    let outputs: string[];
 
-      const hasSigningIdentity = toolchain.tools.signingIdentities.installed;
-      appendServerLog(
-        buildId,
-        `   [SIGNING]: ${
-          hasSigningIdentity
-            ? "Apple Code Signing identity detected in Keychain."
-            : "No signing certificate in Keychain; building with --no-codesign mode for local archive."
-        }`,
-        hasSigningIdentity ? "info" : "warn"
-      );
+    if (isIos) {
+      appendServerLog(buildId, `[5/6] ⚙️ Compiling iOS Application...`, "step");
+      const iosDir = inWorkspace(ios!.dir);
 
-      const buildArgs = hasPubspec
-        ? [
-            "build",
-            "ios",
-            "--release",
-            `--build-name=${params.version}`,
-            `--build-number=${params.buildNumber}`,
-          ]
-        : [
-            "xcodebuild",
-            "-workspace",
-            "ios/Runner.xcworkspace",
-            "-scheme",
-            "Runner",
-            "-configuration",
-            "Release",
-            "CODE_SIGNING_ALLOWED=NO",
-          ];
-
-      if (hasPubspec) {
-        buildArgs.push("--no-codesign");
-      }
-
-      const podfilePath = path.join(workspaceDir, "ios/Podfile");
+      const podfilePath = path.join(iosDir, "Podfile");
       let podfileTemporarilyRenamed = false;
-      if (!toolchain.tools.cocoapods.installed && fs.existsSync(podfilePath)) {
+      // Flutter projects moved to Swift packages often keep an unused Podfile, which breaks the Xcode build.
+      const pbxproj = fs.readFileSync(path.join(inWorkspace(ios!.xcodeproj), "project.pbxproj"), "utf8");
+      const podfileUnused =
+        isFlutter && pbxproj.includes("FlutterGeneratedPluginSwiftPackage") && !/Pods[-_]/.test(pbxproj);
+      if ((podfileUnused || !toolchain.tools.cocoapods.installed) && fs.existsSync(podfilePath)) {
         appendServerLog(
           buildId,
-          `   [SWIFTPM]: CocoaPods not detected. Activating native Swift Package Manager (SwiftPM) mode...`,
+          podfileUnused
+            ? `   [SWIFTPM]: The project uses Swift packages, so its leftover Podfile is ignored for this build.`
+            : `   [SWIFTPM]: CocoaPods not detected. Activating native Swift Package Manager (SwiftPM) mode...`,
           "info"
         );
         try {
@@ -556,39 +416,53 @@ async function executeBuildPipeline(buildId: string, params: StartBuildParams) {
         }
       }
 
-      const buildExecutable = hasPubspec ? flutterBin! : "xcodebuild";
-
       try {
-        await new Promise<void>((resolve, reject) => {
-          const proc = spawn(buildExecutable, buildArgs, {
-            cwd: workspaceDir,
-            stdio: ["ignore", "pipe", "pipe"],
-            env: sanitizedEnv,
-            detached: true,
-          });
-
-          activeProcesses.set(buildId, proc);
-
-          proc.stdout?.on("data", (d) => {
-            const lines = d.toString().split("\n").filter(Boolean);
-            lines.forEach((l: string) => appendServerLog(buildId, `   ${l}`, "info"));
-          });
-
-          proc.stderr?.on("data", (d) => {
-            const lines = d.toString().split("\n").filter(Boolean);
-            lines.forEach((l: string) => appendServerLog(buildId, `   ${l}`, "warn"));
-          });
-
-          proc.on("close", (code) => {
-            activeProcesses.delete(buildId);
-            if (code === 0) resolve();
-            else reject(new Error(`iOS compilation exited with code ${code}`));
-          });
-          proc.on("error", (err) => {
-            activeProcesses.delete(buildId);
-            reject(err);
-          });
-        });
+        if (isFlutter) {
+          await runStep(
+            buildId,
+            flutterBin!,
+            ["build", "ios", "--release", "--no-codesign", `--build-name=${versionName}`, `--build-number=${params.buildNumber}`],
+            { cwd: projectDir, env: sanitizedEnv, failure: "iOS compilation failed" }
+          );
+          outputs = findBuildOutputs(path.join(projectDir, "build"), ".app", compileStart);
+        } else {
+          if (ios!.podfile && toolchain.tools.cocoapods.installed) {
+            await runStep(buildId, toolchain.tools.cocoapods.path!, ["install"], {
+              cwd: iosDir,
+              env: { LANG: "en_US.UTF-8", ...sanitizedEnv },
+              failure: "pod install failed",
+            });
+          }
+          // CocoaPods creates the workspace, so look again after installing.
+          const name = path.basename(ios!.xcodeproj, ".xcodeproj");
+          const workspace = [`${name}.xcworkspace`, ios!.workspace && path.basename(ios!.workspace)].find(
+            (w) => w && fs.existsSync(path.join(iosDir, w))
+          );
+          const container = workspace ? ["-workspace", workspace] : ["-project", `${name}.xcodeproj`];
+          const derivedData = path.join(buildDir, "DerivedData");
+          try {
+            await runStep(
+              buildId,
+              "xcodebuild",
+              [
+                ...container,
+                "-scheme", pickScheme(container, iosDir, name),
+                "-configuration", "Release",
+                "-destination", "generic/platform=iOS",
+                "-derivedDataPath", derivedData,
+                "CODE_SIGNING_ALLOWED=NO",
+                "build",
+              ],
+              { cwd: iosDir, env: sanitizedEnv, failure: "iOS compilation failed" }
+            );
+            // Keep the app and drop the gigabytes of intermediates around it.
+            const products = path.join(workspaceDir, ".appflow-products");
+            fs.renameSync(path.join(derivedData, "Build/Products"), products);
+            outputs = findBuildOutputs(products, ".app", compileStart);
+          } finally {
+            fs.rmSync(derivedData, { recursive: true, force: true });
+          }
+        }
       } finally {
         if (podfileTemporarilyRenamed && fs.existsSync(`${podfilePath}.appflow.bak`)) {
           try {
@@ -603,7 +477,7 @@ async function executeBuildPipeline(buildId: string, params: StartBuildParams) {
         "step"
       );
 
-      const signing = injectWorkspaceSigningConfig(workspaceDir);
+      const signing = injectWorkspaceSigningConfig(inWorkspace(android!.gradleRoot));
       signingCleanup = signing.cleanup;
 
       if (signing.injected) {
@@ -632,60 +506,64 @@ async function executeBuildPipeline(buildId: string, params: StartBuildParams) {
         );
       }
 
-      const buildArgs = hasPubspec
-        ? [
-            "build",
-            buildMode === "release-aab" ? "appbundle" : "apk",
-            "--release",
-            `--build-name=${params.version}`,
-            `--build-number=${params.buildNumber}`,
-          ]
-        : [
+      const isBundle = buildMode === "release-aab";
+      if (isFlutter) {
+        await runStep(
+          buildId,
+          flutterBin!,
+          ["build", isBundle ? "appbundle" : "apk", "--release", `--build-name=${versionName}`, `--build-number=${params.buildNumber}`],
+          { cwd: projectDir, env: sanitizedEnv, failure: "Compilation failed" }
+        );
+      } else {
+        // Sets the version on any project, however its build.gradle is written (needs Android plugin 7+).
+        const versionScript = path.join(buildDir, "version.init.gradle");
+        fs.writeFileSync(
+          versionScript,
+          `allprojects {
+  pluginManager.withPlugin("com.android.application") {
+    def components = extensions.getByName("androidComponents")
+    components.onVariants(components.selector().all()) { variant ->
+      variant.outputs.each {
+        it.versionCode.set(${params.buildNumber})
+        it.versionName.set(${JSON.stringify(versionName)})
+      }
+    }
+  }
+}
+`
+        );
+        await runStep(
+          buildId,
+          "bash",
+          [
             "./gradlew",
-            buildMode === "release-aab" ? "bundleRelease" : "assembleRelease",
-            `-PversionName=${params.version}`,
-            `-PversionCode=${params.buildNumber}`,
-          ];
-      const buildExecutable = hasPubspec ? flutterBin! : "bash";
-
-      await new Promise<void>((resolve, reject) => {
-        const proc = spawn(buildExecutable, buildArgs, {
-          cwd: hasPubspec ? workspaceDir : path.join(workspaceDir, "android"),
-          stdio: ["ignore", "pipe", "pipe"],
-          env: sanitizedEnv,
-          detached: true,
-        });
-
-        activeProcesses.set(buildId, proc);
-
-        proc.stdout?.on("data", (d) => {
-          const lines = d.toString().split("\n").filter(Boolean);
-          lines.forEach((l: string) => appendServerLog(buildId, `   ${l}`, "info"));
-        });
-
-        proc.stderr?.on("data", (d) => {
-          const lines = d.toString().split("\n").filter(Boolean);
-          lines.forEach((l: string) => appendServerLog(buildId, `   ${l}`, "warn"));
-        });
-
-        proc.on("close", (code) => {
-          activeProcesses.delete(buildId);
-          if (code === 0) resolve();
-          else reject(new Error(`Compilation exited with code ${code}`));
-        });
-        proc.on("error", (err) => {
-          activeProcesses.delete(buildId);
-          reject(err);
-        });
-      });
+            isBundle ? "bundleRelease" : "assembleRelease",
+            "--init-script",
+            versionScript,
+          ],
+          {
+            cwd: inWorkspace(android!.gradleRoot),
+            env: { ANDROID_HOME: toolchain.tools.androidSdk.path, ...sanitizedEnv },
+            failure: "Compilation failed",
+          }
+        );
+      }
+      outputs = findBuildOutputs(isFlutter ? projectDir : inWorkspace(android!.moduleDir), isBundle ? ".aab" : ".apk", compileStart);
     }
 
     // ── Step 6: Artifact Validation & Packaging (Findings #4, #2, #17) ─────
     appendServerLog(buildId, `[6/6] 📦 Finalizing & Validating Build Artifacts...`, "step");
-    const nativeArtifactPath = findNativeBuildArtifact(workspaceDir, buildMode, params.platform);
-
-    if (!nativeArtifactPath || !fs.existsSync(nativeArtifactPath)) {
-      throw new Error(`Compiler completed with code 0 but no binary artifact was found in workspace.`);
+    if (isCancelled(buildId)) throw new BuildCancelledError();
+    const nativeArtifactPath = outputs[0];
+    if (!nativeArtifactPath) {
+      throw new Error(`The compiler finished but produced no ${isIos ? ".app" : buildMode === "release-aab" ? ".aab" : ".apk"} file.`);
+    }
+    if (outputs.length > 1) {
+      appendServerLog(
+        buildId,
+        `   ⚠️ Several outputs were built (${outputs.map((o) => path.basename(o)).join(", ")}). Using ${path.basename(nativeArtifactPath)}.`,
+        "warn"
+      );
     }
 
     const artifactDir = path.join(buildDir, "artifact");
@@ -694,129 +572,33 @@ async function executeBuildPipeline(buildId: string, params: StartBuildParams) {
     }
 
     const sanitizedAppName = params.appName.toLowerCase().replace(/[^a-z0-9]/g, "-");
-    let destPath = "";
-    let fileName = "";
+    const ext = isIos ? "ipa" : buildMode === "release-aab" ? "aab" : "apk";
+    const fileName = `${sanitizedAppName}-v${params.version}-${params.buildNumber}.${ext}`;
+    const destPath = path.join(artifactDir, fileName);
 
-    if (params.platform === "ios") {
-      fileName = `${sanitizedAppName}-v${params.version}-${params.buildNumber}.ipa`;
-      destPath = path.join(artifactDir, fileName);
-
-      if (nativeArtifactPath.endsWith(".ipa")) {
-        fs.copyFileSync(nativeArtifactPath, destPath);
-      } else if (fs.statSync(nativeArtifactPath).isDirectory()) {
-        appendServerLog(buildId, `   Packaging iOS application bundle into standard IPA archive...`, "info");
-        const tempPayload = path.join(buildDir, "Payload");
-        if (fs.existsSync(tempPayload)) fs.rmSync(tempPayload, { recursive: true, force: true });
-        fs.mkdirSync(tempPayload, { recursive: true });
-
-        const appName = path.basename(nativeArtifactPath);
-        const appTargetDir = path.join(tempPayload, appName);
-        fs.cpSync(nativeArtifactPath, appTargetDir, { recursive: true });
-
-        // Auto-embed provisioning profile matching the app bundle ID
-        let foundProfile: string | null = null;
-        let appBundleId: string | null = null;
-        try {
-          const infoPlist = path.join(appTargetDir, "Info.plist");
-          if (fs.existsSync(infoPlist)) {
-            appBundleId = execSync(`plutil -extract CFBundleIdentifier raw "${infoPlist}"`, { encoding: "utf8" }).trim();
-          }
-        } catch {}
-
-        const apiKeysDir = path.join(os.homedir(), "Desktop/API_Keys");
-        const workspaceEmbedded = path.join(workspaceDir, "ios/embedded.mobileprovision");
-
-        if (fs.existsSync(workspaceEmbedded)) {
-          foundProfile = workspaceEmbedded;
-        } else if (fs.existsSync(apiKeysDir)) {
-          const allProfiles = fs.readdirSync(apiKeysDir).filter((f) => f.endsWith(".mobileprovision"));
-          for (const p of allProfiles) {
-            const full = path.join(apiKeysDir, p);
-            try {
-              const xml = execSync(`security cms -D -i "${full}"`, { encoding: "utf8" });
-              if (appBundleId && xml.includes(appBundleId)) {
-                foundProfile = full;
-                break;
-              }
-              const cleanAppName = params.appName.toLowerCase().replace(/[^a-z0-9]/g, "");
-              if (p.toLowerCase().includes(cleanAppName)) {
-                foundProfile = full;
-              }
-            } catch {}
-          }
-        }
-        let entitlementsFile: string | null = null;
-        if (foundProfile) {
-          fs.copyFileSync(foundProfile, path.join(appTargetDir, "embedded.mobileprovision"));
-          appendServerLog(buildId, `   [SIGNING]: Embedded provisioning profile from: ${foundProfile}`, "info");
-
-          try {
-            const rawProfilePlist = path.join(buildDir, "profile.plist");
-            const rawEntitlementsPlist = path.join(buildDir, "entitlements.plist");
-            execSync(`security cms -D -i "${foundProfile}" > "${rawProfilePlist}"`);
-            execSync(`plutil -extract Entitlements xml1 -o "${rawEntitlementsPlist}" "${rawProfilePlist}"`);
-            if (fs.existsSync(rawEntitlementsPlist)) {
-              entitlementsFile = rawEntitlementsPlist;
-              appendServerLog(buildId, `   [SIGNING]: Extracted entitlements from provisioning profile.`, "info");
-            }
-          } catch {
-            // Continue if extraction fails
-          }
-        }
-
-        // Auto-sign bundle if codesigning identity is available
-        try {
-          // Unlock headless CI keychain if present
-          const homeDir = process.env.HOME || os.homedir();
-          const keychainDb = path.join(homeDir, "Library/Keychains/appflow.keychain-db");
-          if (fs.existsSync(keychainDb)) {
-            try {
-              execSync(`security unlock-keychain -p "appflow_ci_secret" "${keychainDb}" 2>/dev/null || true`);
-            } catch {}
-          }
-
-          const idOutput = execSync("security find-identity -v -p codesigning", { encoding: "utf8" });
-          const match = idOutput.match(/"([^"]*Apple Distribution[^"]*)"/i) || idOutput.match(/"([^"]*Apple Development[^"]*)"/i);
-          if (match && match[1]) {
-            const identity = match[1];
-            appendServerLog(buildId, `   [SIGNING]: Code signing iOS bundle with: ${identity}`, "info");
-
-            const fwDir = path.join(appTargetDir, "Frameworks");
-            if (fs.existsSync(fwDir)) {
-              for (const fw of fs.readdirSync(fwDir)) {
-                try {
-                  execSync(`codesign -f -s "${identity}" --timestamp "${path.join(fwDir, fw)}"`);
-                } catch (fwErr: unknown) {
-                  appendServerLog(buildId, `   [SIGNING WARNING]: Framework sign failed: ${fwErr instanceof Error ? fwErr.message : String(fwErr)}`, "warn");
-                }
-              }
-            }
-
-            try {
-              const entitlementsArg = entitlementsFile ? `--entitlements "${entitlementsFile}" --generate-entitlement-der` : "";
-              execSync(`codesign -f -s "${identity}" ${entitlementsArg} --timestamp "${appTargetDir}"`);
-              appendServerLog(buildId, `   [SIGNING]: Successfully signed application executable and bundle with entitlements.`, "info");
-            } catch (appSignErr: unknown) {
-              appendServerLog(buildId, `   [SIGNING ERROR]: Runner.app sign failed: ${appSignErr instanceof Error ? appSignErr.message : String(appSignErr)}`, "error");
-            }
-          }
-        } catch (ciSignErr: unknown) {
-          appendServerLog(buildId, `   [SIGNING NOTICE]: Automated codesigning could not complete: ${ciSignErr instanceof Error ? ciSignErr.message : String(ciSignErr)}`, "warn");
-        }
-
-        try {
-          execSync(`/usr/bin/zip -r -q "${destPath}" Payload`, { cwd: buildDir });
-        } finally {
-          fs.rmSync(tempPayload, { recursive: true, force: true });
-        }
-      } else {
-        fs.copyFileSync(nativeArtifactPath, destPath);
-      }
+    if (isIos) {
+      const { bundleId } = await packageIosApp({
+        appPath: nativeArtifactPath,
+        destPath,
+        buildDir,
+        version: versionName,
+        buildNumber: params.buildNumber,
+        sign: buildMode === "release-ipa",
+        log: (message) => appendServerLog(buildId, message, "info"),
+      });
+      updateServerBuild(buildId, { bundleId });
     } else {
-      const ext = buildMode === "debug-apk" ? "apk" : "aab";
-      fileName = `${sanitizedAppName}-v${params.version}-${params.buildNumber}.${ext}`;
-      destPath = path.join(artifactDir, fileName);
       fs.copyFileSync(nativeArtifactPath, destPath);
+      if (ext === "aab") {
+        const result = await ensureBundleSigned(destPath, detectJavaHome().path);
+        appendServerLog(
+          buildId,
+          result === "resigned"
+            ? `   [SIGNING]: The project did not use your upload key, so AppFlow signed the bundle with it.`
+            : `   [SIGNING]: Bundle is signed with your upload key.`,
+          "info"
+        );
+      }
     }
 
     // Validate binary container format and essential bundle files
@@ -840,7 +622,9 @@ async function executeBuildPipeline(buildId: string, params: StartBuildParams) {
     appendServerLog(buildId, `✅ BUILD SUCCESSFUL in ${elapsedSeconds}s`, "step");
     appendServerLog(
       buildId,
-      `   Authentic artifact produced. Ready for ${destinationTarget} deployment.`,
+      ext === "apk" || buildMode === "debug-ios"
+        ? `   Test build ready. It cannot be uploaded to a store.`
+        : `   Signed and ready for ${destinationTarget}.`,
       "info"
     );
     appendServerLog(buildId, `═══════════════════════════════════════════════════════════`, "step");
@@ -856,6 +640,7 @@ async function executeBuildPipeline(buildId: string, params: StartBuildParams) {
       commitAuthor,
     });
   } catch (err: unknown) {
+    if (err instanceof BuildCancelledError) return;
     const errMsg = err instanceof Error ? err.message : String(err);
     appendServerLog(buildId, `❌ BUILD FAILED: ${errMsg}`, "error");
     updateServerBuild(buildId, {
@@ -910,6 +695,7 @@ export async function runBuildPipeline(params: StartBuildParams): Promise<Server
     version: params.version,
     buildNumber: params.buildNumber,
     startedAt: new Date().toISOString(),
+    pid: process.pid,
   };
 
   saveServerBuild(initialRecord);
