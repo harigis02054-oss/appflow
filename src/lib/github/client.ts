@@ -83,7 +83,7 @@ export async function getBranches(
   owner: string,
   repo: string
 ): Promise<GitHubBranch[]> {
-  return ghFetch<GitHubBranch[]>(`/repos/${owner}/${repo}/branches`);
+  return ghFetch<GitHubBranch[]>(`/repos/${owner}/${repo}/branches?per_page=100`);
 }
 
 export interface GitHubCommit {
@@ -156,7 +156,7 @@ export async function getContents(
   try {
     const qs = ref ? `?ref=${encodeURIComponent(ref)}` : "";
     return await ghFetch<GitHubContentFile | GitHubContentFile[]>(
-      `/repos/${owner}/${repo}/contents/${path}${qs}`
+      `/repos/${owner}/${repo}/contents/${path.split("/").map(encodeURIComponent).join("/")}${qs}`
     );
   } catch (err) {
     if (err instanceof GitHubApiError && err.status === 404) return null;
@@ -175,12 +175,16 @@ export async function getFileText(
   return Buffer.from(result.content, "base64").toString("utf-8");
 }
 
-export async function pathExists(
-  owner: string,
-  repo: string,
-  path: string,
-  ref?: string
-): Promise<boolean> {
-  const result = await getContents(owner, repo, path, ref);
-  return result !== null;
+export async function getDefaultBranch(owner: string, repo: string): Promise<string> {
+  const { default_branch } = await ghFetch<{ default_branch: string }>(`/repos/${owner}/${repo}`);
+  return default_branch;
+}
+
+/** Every file path in the repository, in one request. */
+export async function listRepositoryFiles(owner: string, repo: string, ref: string): Promise<string[]> {
+  // shortcut: GitHub cuts this list at 100,000 entries; walk subtrees if a repo that large is ever used.
+  const { tree } = await ghFetch<{ tree: { path: string; type: string }[] }>(
+    `/repos/${owner}/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`
+  );
+  return tree.filter((e) => e.type === "blob").map((e) => e.path);
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { listServerBuilds } from "@/lib/build/store";
+import { syncEnvFromRequest } from "@/lib/credentials/manager";
 import { runBuildPipeline, StartBuildParams } from "@/lib/build/engine";
 
 export async function GET(req: Request) {
@@ -11,6 +12,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
+    syncEnvFromRequest(req);
     const body = (await req.json()) as StartBuildParams;
     if (!body.appId || !body.appName || !body.repositoryId) {
       return NextResponse.json(
@@ -28,6 +30,7 @@ export async function POST(req: Request) {
       buildMode: body.buildMode || (body.platform === "ios" ? "release-ipa" : "release-aab"),
       version: body.version || "1.0.0",
       buildNumber: body.buildNumber || 1,
+      projectPath: body.projectPath,
     });
 
     return NextResponse.json({ build });

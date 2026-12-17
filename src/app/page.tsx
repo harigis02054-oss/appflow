@@ -128,7 +128,7 @@ export default function DashboardPage() {
               <span className="text-[12px] text-slate-400 font-mono hidden sm:inline">•</span>
               <span className="text-[12px] font-semibold text-slate-600 dark:text-slate-300 hidden sm:flex items-center gap-1">
                 <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                Zero-Exposure KMS Security
+                Signed, verified builds
               </span>
             </div>
             <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight font-sans">

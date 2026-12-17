@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { findKeyFiles } from "../credentials/key-files";
 import crypto from "crypto";
 import { spawnSync } from "child_process";
 
@@ -24,7 +25,7 @@ const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 const GOOGLE_AUTH_SCOPE = "https://www.googleapis.com/auth/androidpublisher";
 
 // In-memory token cache
-let cachedToken: { accessToken: string; expiresAt: number } | null = null;
+let cachedToken: { accessToken: string; expiresAt: number; account: string } | null = null;
 
 export class GooglePlayError extends Error {
   status?: number;
@@ -73,26 +74,8 @@ export function getServiceAccount(): ServiceAccountKey | null {
     } catch {}
   }
 
-  // Fallback candidate locations in case working directory shifted
   if (!jsonPath || !fs.existsSync(jsonPath.trim())) {
-    const candidateDirs = [
-      path.join(process.cwd(), "../API_Keys"),
-      path.join(process.cwd(), "API_Keys"),
-    ];
-    for (const dir of candidateDirs) {
-      if (fs.existsSync(dir)) {
-        try {
-          const files = fs.readdirSync(dir);
-          const saFile = files.find((f) => f.endsWith(".json") && (f.includes("play") || f.includes("service") || f.includes("google")));
-          if (saFile) {
-            const foundPath = path.join(dir, saFile);
-            jsonPath = foundPath;
-            process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH = foundPath;
-            break;
-          }
-        } catch {}
-      }
-    }
+    jsonPath = findKeyFiles("google-json")[0];
   }
 
   if (jsonPath && fs.existsSync(jsonPath.trim())) {
@@ -107,27 +90,7 @@ export function getServiceAccount(): ServiceAccountKey | null {
   // Fallback to P12 file if available
   let p12Path = process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH;
   if (!p12Path || !fs.existsSync(p12Path.trim())) {
-    const candidateDirs = [
-      path.join(process.cwd(), "../API_Keys"),
-      path.join(process.cwd(), "API_Keys"),
-    ];
-    for (const dir of candidateDirs) {
-      if (fs.existsSync(dir)) {
-        try {
-          const files = fs.readdirSync(dir);
-          const p12File = files.find(
-            (f) =>
-              (f.endsWith(".p12") || f.endsWith(".pfx")) &&
-              (f.includes("play") || f.includes("service") || f.includes("google"))
-          );
-          if (p12File) {
-            p12Path = path.join(dir, p12File);
-            process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH = p12Path;
-            break;
-          }
-        } catch {}
-      }
-    }
+    p12Path = findKeyFiles("google-p12")[0];
   }
 
   if (p12Path && fs.existsSync(p12Path.trim())) {
@@ -195,15 +158,15 @@ export function isGooglePlayConfigured(): boolean {
 export async function getAccessToken(): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
 
-  if (cachedToken && cachedToken.expiresAt > now + 60) {
-    return cachedToken.accessToken;
-  }
-
   const sa = getServiceAccount();
   if (!sa) {
     throw new GooglePlayError(
       "Google Play service account is not configured. Add GOOGLE_SERVICE_ACCOUNT_JSON or GOOGLE_SERVICE_ACCOUNT_JSON_PATH to .env.local"
     );
+  }
+
+  if (cachedToken?.account === sa.client_email && cachedToken.expiresAt > now + 60) {
+    return cachedToken.accessToken;
   }
 
   const header = Buffer.from(
@@ -246,6 +209,7 @@ export async function getAccessToken(): Promise<string> {
   cachedToken = {
     accessToken: data.access_token,
     expiresAt: now + (data.expires_in || 3600),
+    account: sa.client_email,
   };
 
   return data.access_token;
@@ -591,7 +555,9 @@ export async function publishBundle(params: {
 
     if (!commitRes.ok) {
       throw new GooglePlayError(
-        commitData.error?.message || "Failed to commit Google Play edit",
+        /draft app/i.test(commitData.error?.message ?? "")
+          ? `'${packageName}' has never been released on Google Play. Finish its first release once at play.google.com/console; after that AppFlow can publish updates.`
+          : commitData.error?.message || "Failed to commit Google Play edit",
         commitRes.status,
         commitData
       );

@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { NextResponse } from "next/server";
+import { findKeyFiles, KEYS_DIR, removeStoredKeyFiles } from "@/lib/credentials/key-files";
 import {
   getMaskedCredentialsStatus,
   updateEnvVariables,
@@ -77,13 +78,10 @@ export async function POST(req: Request) {
 
           // Save P12 file to API_Keys for backup and native reference
           try {
-            const keysDir = path.join(process.cwd(), "API_Keys");
-            if (!fs.existsSync(keysDir)) {
-              fs.mkdirSync(keysDir, { recursive: true });
-            }
+            fs.mkdirSync(KEYS_DIR, { recursive: true, mode: 0o700 });
             const cleanName = (data.fileName || "google-play-service-account.p12").replace(/[^a-zA-Z0-9._-]/g, "_");
-            const p12Path = path.join(keysDir, cleanName);
-            fs.writeFileSync(p12Path, p12Buffer);
+            const p12Path = path.join(KEYS_DIR, cleanName);
+            fs.writeFileSync(p12Path, p12Buffer, { mode: 0o600 });
             envUpdates["GOOGLE_SERVICE_ACCOUNT_P12_PATH"] = p12Path;
           } catch {}
         } catch (e: unknown) {
@@ -130,14 +128,22 @@ export async function POST(req: Request) {
       envUpdates["APPLE_KEY_ID"] = keyId.trim();
       envUpdates["APPLE_PRIVATE_KEY"] = formattedKey;
     } else if (type === "keystore") {
-      const { keystorePath, password, alias, keyPassword } = data;
-      if (!keystorePath || !password || !alias) {
+      const { password, alias, keyPassword } = data;
+      const keystorePath =
+        data.keystorePath?.trim() || process.env.ANDROID_KEYSTORE_PATH || findKeyFiles("android-keystore")[0];
+      if (!keystorePath || !fs.existsSync(keystorePath)) {
         return NextResponse.json(
-          { error: "Keystore path, password, and alias are required" },
+          { error: keystorePath ? `No keystore file at ${keystorePath}` : "Add your keystore file first, under 'Add key files'." },
           { status: 400 }
         );
       }
-      envUpdates["ANDROID_KEYSTORE_PATH"] = keystorePath.trim();
+      if (!password || !alias) {
+        return NextResponse.json(
+          { error: "Keystore password and alias are required" },
+          { status: 400 }
+        );
+      }
+      envUpdates["ANDROID_KEYSTORE_PATH"] = keystorePath;
       envUpdates["ANDROID_KEYSTORE_PASSWORD"] = password.trim();
       envUpdates["ANDROID_KEY_ALIAS"] = alias.trim();
       if (keyPassword) {
@@ -231,17 +237,20 @@ export async function DELETE(req: Request) {
     if (type === "github") {
       envDeletions["GITHUB_TOKEN"] = null;
     } else if (type === "google-play") {
+      removeStoredKeyFiles("google-json", "google-p12");
       envDeletions["GOOGLE_SERVICE_ACCOUNT_JSON"] = null;
       envDeletions["GOOGLE_SERVICE_ACCOUNT_JSON_PATH"] = null;
       envDeletions["GOOGLE_SERVICE_ACCOUNT_P12_PATH"] = null;
       envDeletions["GOOGLE_SERVICE_ACCOUNT_EMAIL"] = null;
       envDeletions["GOOGLE_SERVICE_ACCOUNT_P12_PASSWORD"] = null;
     } else if (type === "apple") {
+      removeStoredKeyFiles("apple-p8");
       envDeletions["APPLE_ISSUER_ID"] = null;
       envDeletions["APPLE_KEY_ID"] = null;
       envDeletions["APPLE_PRIVATE_KEY"] = null;
       envDeletions["APPLE_PRIVATE_KEY_PATH"] = null;
     } else if (type === "keystore") {
+      // The keystore file stays: a lost upload key cannot be recreated.
       envDeletions["ANDROID_KEYSTORE_PATH"] = null;
       envDeletions["ANDROID_KEYSTORE_PASSWORD"] = null;
       envDeletions["ANDROID_KEY_ALIAS"] = null;

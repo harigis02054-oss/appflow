@@ -1,5 +1,9 @@
 import fs from "fs";
 import path from "path";
+import { execFile } from "child_process";
+import { promisify } from "util";
+
+const run = promisify(execFile);
 
 export interface KeystoreConfig {
   configured: boolean;
@@ -36,11 +40,11 @@ export function getKeystoreConfig(): KeystoreConfig {
 }
 
 /**
- * Injects ephemeral key.properties and keystore into the workspace android/ directory
+ * Injects ephemeral key.properties and keystore into the Gradle root
  * for the duration of the compilation step.
  * Written with strict 0600 file mode permissions (owner read/write only).
  */
-export function injectWorkspaceSigningConfig(workspaceDir: string): {
+export function injectWorkspaceSigningConfig(androidDir: string): {
   injected: boolean;
   cleanup: () => void;
 } {
@@ -49,14 +53,14 @@ export function injectWorkspaceSigningConfig(workspaceDir: string): {
     return { injected: false, cleanup: () => {} };
   }
 
-  const androidDir = path.join(workspaceDir, "android");
   if (!fs.existsSync(androidDir)) {
     return { injected: false, cleanup: () => {} };
   }
 
   const keyPropsFile = path.join(androidDir, "key.properties");
   let temporaryKeystorePath: string | null = null;
-  let finalStorePath = config.storeFilePath;
+  let finalStorePath =
+    config.storeFilePath && fs.existsSync(config.storeFilePath) ? path.resolve(config.storeFilePath) : undefined;
 
   // If provided as base64, write to a temporary file with strict 0600 permissions
   if (!finalStorePath && process.env.ANDROID_KEYSTORE_BASE64) {
@@ -102,41 +106,80 @@ export function injectWorkspaceSigningConfig(workspaceDir: string): {
   return { injected: true, cleanup };
 }
 
+function fingerprint(keytoolOutput: string): string | undefined {
+  return keytoolOutput.match(/SHA256:\s*([0-9A-F:]+)/i)?.[1]?.toUpperCase();
+}
+
+/**
+ * Guarantees the bundle carries the configured upload key. Many projects (including Flutter's own
+ * template) ignore key.properties and sign releases with the debug key, which Google Play rejects.
+ */
+export async function ensureBundleSigned(aabPath: string, javaHome?: string | null): Promise<"already" | "resigned"> {
+  const { storePassword, keyPassword, keyAlias, storeFilePath } = getKeystoreConfig();
+  const tool = (name: string) => (javaHome ? path.join(javaHome, "bin", name) : name);
+  const tempDir = fs.mkdtempSync(path.join(path.dirname(aabPath), "sign-"));
+  try {
+    let keystore = storeFilePath && fs.existsSync(storeFilePath) ? storeFilePath : undefined;
+    if (!keystore) {
+      keystore = path.join(tempDir, "upload.jks");
+      fs.writeFileSync(keystore, Buffer.from(process.env.ANDROID_KEYSTORE_BASE64 ?? "", "base64"), { mode: 0o600 });
+    }
+    // Passwords go through the environment so they never show up in the process list.
+    const env = { ...process.env, AF_STORE_PASS: storePassword, AF_KEY_PASS: keyPassword };
+    const expected = fingerprint(
+      (await run(tool("keytool"), ["-list", "-v", "-keystore", keystore, "-alias", keyAlias!, "-storepass:env", "AF_STORE_PASS"], { env })).stdout
+    );
+    const signer = async () => {
+      try {
+        return fingerprint((await run(tool("keytool"), ["-printcert", "-jarfile", aabPath])).stdout);
+      } catch {
+        return undefined;
+      }
+    };
+    if (!expected) throw new Error("Could not read the upload certificate from the keystore.");
+    if ((await signer()) === expected) return "already";
+
+    // zip exits non-zero when the bundle has no old signature to remove.
+    await run("zip", ["-q", "-d", aabPath, "META-INF/*.SF", "META-INF/*.RSA", "META-INF/*.DSA", "META-INF/*.EC", "META-INF/MANIFEST.MF"]).catch(() => {});
+    await run(
+      tool("jarsigner"),
+      ["-keystore", keystore, "-storepass:env", "AF_STORE_PASS", "-keypass:env", "AF_KEY_PASS", aabPath, keyAlias!],
+      { env, maxBuffer: 64 * 1024 * 1024 }
+    );
+    if ((await signer()) !== expected) throw new Error("The bundle is still not signed with the upload key.");
+    return "resigned";
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
 /**
  * Startup sweep: Scans `.builds/` directory and scrubs any lingering key.properties
  * or temporary keystores from previous runs if the server died uncleanly (OOM, SIGKILL).
  */
 export function sweepStaleSigningFiles(baseDir = path.join(process.cwd(), ".builds")): number {
-  if (!fs.existsSync(baseDir)) return 0;
   let cleanedCount = 0;
 
-  try {
-    const entries = fs.readdirSync(baseDir, { withFileTypes: true });
+  const sweep = (dir: string, depth: number) => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
     for (const entry of entries) {
+      const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        const workspaceAndroid = path.join(baseDir, entry.name, "workspace", "android");
-        if (fs.existsSync(workspaceAndroid)) {
-          const keyProps = path.join(workspaceAndroid, "key.properties");
-          const tempJks = path.join(workspaceAndroid, "release-upload.jks");
-
-          if (fs.existsSync(keyProps)) {
-            try {
-              fs.unlinkSync(keyProps);
-              cleanedCount++;
-            } catch {}
-          }
-          if (fs.existsSync(tempJks)) {
-            try {
-              fs.unlinkSync(tempJks);
-              cleanedCount++;
-            } catch {}
-          }
-        }
+        if (depth > 0 && entry.name !== "node_modules" && entry.name !== "Pods") sweep(full, depth - 1);
+      } else if (entry.name === "key.properties" || entry.name === "release-upload.jks") {
+        try {
+          fs.unlinkSync(full);
+          cleanedCount++;
+        } catch {}
       }
     }
-  } catch (err) {
-    console.error("[signing] Startup sweep error:", err);
-  }
+  };
+  sweep(baseDir, 6);
 
   return cleanedCount;
 }

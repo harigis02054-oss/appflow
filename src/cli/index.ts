@@ -90,7 +90,8 @@ ${colors.bold}EXAMPLES${colors.reset}
 export async function main(argv = process.argv.slice(2)): Promise<void> {
   const { positional, flags } = parseArgs(argv);
 
-  if (flags.version || flags.v) {
+  // With a command, --version is the app version to build.
+  if (flags.version === true || flags.v || (flags.version && positional.length === 0)) {
     console.log(`appflow-cli v${VERSION}`);
     return;
   }
@@ -105,7 +106,8 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 
   const client = new AppFlowClient({
     apiUrl: flags.url as string,
-    mode: flags.mode as "local" | "remote",
+    // --mode also selects the build format (builds trigger --mode debug-apk).
+    mode: flags.mode === "local" || flags.mode === "remote" ? flags.mode : undefined,
   });
 
   try {

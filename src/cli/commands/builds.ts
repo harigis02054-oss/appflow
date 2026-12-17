@@ -90,10 +90,11 @@ export async function runBuildsCommand(
     }
 
     const platform = ((flags.platform as string) || "android") as Platform;
-    const branch = (flags.branch as string) || "main";
-    const mode = ((flags.mode as string) || (platform === "ios" ? "release-ipa" : "release-aab")) as BuildMode;
+    const branch = (flags.branch as string) || app.analysis?.branch || "main";
+    const requestedMode = flags.mode === "local" || flags.mode === "remote" ? undefined : flags.mode;
+    const mode = (requestedMode || (platform === "ios" ? "release-ipa" : "release-aab")) as BuildMode;
     const version = (flags.version as string) || app.version || "1.0.0";
-    const buildNumber = flags.buildNumber ? Number(flags.buildNumber) : (app.androidBuildNumber || 1) + 1;
+    const buildNumber = flags.buildNumber ? Number(flags.buildNumber) : ((platform === "ios" ? app.iosBuildNumber : app.androidBuildNumber) || 1) + 1;
 
     console.log(
       `${badge(`Triggering ${platform.toUpperCase()} build for ${app.name} (${branch})...`, "info")}`
@@ -108,6 +109,7 @@ export async function runBuildsCommand(
       buildMode: mode,
       version,
       buildNumber,
+      projectPath: app.analysis?.projectPath,
     });
 
     if (isJson) {

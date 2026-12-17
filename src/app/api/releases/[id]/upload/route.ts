@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { executeReleaseUpload } from "@/lib/release/orchestrator";
+import { syncEnvFromRequest } from "@/lib/credentials/manager";
 
 export const dynamic = "force-dynamic";
 
@@ -11,9 +12,9 @@ export async function POST(
     const { id } = await params;
     const body = await request.json().catch(() => ({}));
     const actor = body.actor || "User";
-    const simulateIfUnregistered = body.simulateIfUnregistered ?? true;
+    syncEnvFromRequest(request);
 
-    const res = await executeReleaseUpload(id, actor, { simulateIfUnregistered });
+    const res = await executeReleaseUpload(id, actor);
     if (!res.success) {
       return NextResponse.json({ error: res.error }, { status: 400 });
     }

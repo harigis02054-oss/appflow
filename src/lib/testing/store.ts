@@ -9,7 +9,7 @@ import type {
   TesterGroup,
   TesterRecord,
 } from "./types";
-import { getApp } from "../storage/apps";
+import { getStorageProvider } from "../storage/provider";
 import { listReleases } from "../release/store";
 
 const BUILDS_DIR = path.join(process.cwd(), ".builds");
@@ -132,11 +132,11 @@ export function computeClosedTestingPrerequisites(
   };
 }
 
-export function getTestingOverview(appId: string): AppTestingOverview {
-  const app = getApp(appId);
+export async function getTestingOverview(appId: string): Promise<AppTestingOverview> {
+  const app = await getStorageProvider().getApp(appId);
   const appName = app?.name || "Application";
   const platform = (app?.iosBundleId ? "ios" : "android") as Platform;
-  const bundleId = app?.androidPackage || app?.iosBundleId || "com.example.app";
+  const bundleId = app?.androidPackage;
 
   const { appData: data } = getAppData(appId, platform);
 
@@ -151,8 +151,8 @@ export function getTestingOverview(appId: string): AppTestingOverview {
 
   // Generate authentic official store link structures
   const defaultStoreLinks: StoreLinksInfo = {
-    googlePlayOptInUrl: platform === "android" ? `https://play.google.com/apps/testing/${bundleId}` : undefined,
-    googlePlayPublicUrl: platform === "android" ? `https://play.google.com/store/apps/details?id=${bundleId}` : undefined,
+    googlePlayOptInUrl: platform === "android" && bundleId ? `https://play.google.com/apps/testing/${bundleId}` : undefined,
+    googlePlayPublicUrl: platform === "android" && bundleId ? `https://play.google.com/store/apps/details?id=${bundleId}` : undefined,
     testFlightPublicUrl: platform === "ios" ? (data.storeLinks?.testFlightPublicUrl || undefined) : undefined,
     appStorePublicUrl: platform === "ios" ? (data.storeLinks?.appStorePublicUrl || undefined) : undefined,
     internalAppSharingUrl: data.storeLinks?.internalAppSharingUrl,
@@ -304,13 +304,13 @@ export function createTesterGroup(
   return newGroup;
 }
 
-export function updateTestingSettings(
+export async function updateTestingSettings(
   appId: string,
   settings: {
     startDate?: string;
     storeLinks?: Partial<StoreLinksInfo>;
   }
-): AppTestingOverview {
+): Promise<AppTestingOverview> {
   const { all, appData } = getAppData(appId);
 
   if (settings.startDate !== undefined) {

@@ -13,7 +13,7 @@ export async function runDoctorCommand(client: AppFlowClient, isJson: boolean): 
 
   const { toolchain, credentials } = data;
 
-  const tools = (toolchain as any)?.tools || {};
+  const tools: Partial<typeof toolchain.tools> = toolchain?.tools ?? {};
 
   // Toolchains
   const toolchainRows: (string | number)[][] = [

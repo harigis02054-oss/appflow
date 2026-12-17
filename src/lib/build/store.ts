@@ -32,6 +32,10 @@ export interface ServerBuildRecord {
   artifactSize?: number;
   isDemoArtifact?: boolean;
   errorSummary?: string;
+  /** Server process running the build, so a restart can be detected. */
+  pid?: number;
+  /** Bundle ID read from the built iOS app. */
+  bundleId?: string;
   googlePlayPublishStatus?: "not-published" | "pending" | "success" | "failed" | "simulated";
   googlePlayPublishedTrack?: string;
   googlePlayPublishedAt?: string;
@@ -119,6 +123,25 @@ export function listServerBuilds(appId?: string): ServerBuildRecord[] {
 export function getServerBuild(id: string): ServerBuildRecord | null {
   const builds = listServerBuilds();
   return builds.find((b) => b.id === id) || null;
+}
+
+export function isProcessAlive(pid?: number): boolean {
+  if (!pid) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Builds whose server process is gone will never finish; say so instead of showing them running forever. */
+export function failInterruptedBuilds(): void {
+  for (const build of listServerBuilds()) {
+    if ((build.status === "running" || build.status === "queued") && !isProcessAlive(build.pid)) {
+      updateServerBuild(build.id, { status: "failed", errorSummary: "AppFlow was restarted during this build. Start it again." });
+    }
+  }
 }
 
 export function saveServerBuild(build: ServerBuildRecord): void {

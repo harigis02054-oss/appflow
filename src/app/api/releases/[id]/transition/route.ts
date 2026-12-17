@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { syncEnvFromRequest } from "@/lib/credentials/manager";
 import { getRelease } from "@/lib/release/store";
 import {
   advanceReleaseToBuild,
@@ -13,6 +14,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    syncEnvFromRequest(request);
     const { id } = await params;
     const release = getRelease(id);
 

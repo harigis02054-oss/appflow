@@ -1,16 +1,6 @@
-import { getFileText, pathExists } from "./client";
-import {
-  analyzeRepository,
-  extractAndroidApplicationId,
-  extractIOSBundleId,
-  extractPubspecVersion,
-  extractPackageJsonVersion,
-} from "./detect";
-import type {
-  DeepProjectAnalysis,
-  MissingFileDiagnostic,
-  ProjectFramework,
-} from "@/lib/types";
+import { inspectRepository } from "./detect";
+import { isInside } from "../project/layout";
+import type { DeepProjectAnalysis, MissingFileDiagnostic } from "@/lib/types";
 
 export function extractAndroidPermissions(manifestText: string | null): string[] {
   if (!manifestText) return [];
@@ -41,67 +31,57 @@ export function extractIOSPermissions(infoPlistText: string | null): string[] {
 export async function deepAnalyzeRepository(
   owner: string,
   repo: string,
-  ref?: string
+  ref?: string,
+  projectPath?: string
 ): Promise<DeepProjectAnalysis> {
-  const baseAnalysis = await analyzeRepository(owner, repo, ref);
+  const { files, layout, read, analysis: baseAnalysis } = await inspectRepository(owner, repo, ref, projectPath);
+  const { android, ios, framework } = layout;
 
-  const [
-    hasPrivacyPolicy,
-    hasFastlane,
-    hasAppIconAndroid,
-    hasAppIconIos,
-    hasExportOptions,
-    manifestText,
-    infoPlistText,
-    pubspecText,
-    gradleText,
-    ktsText,
-  ] = await Promise.all([
-    pathExists(owner, repo, "PRIVACY.md", ref).then((p) => p || pathExists(owner, repo, "privacy-policy.md", ref)),
-    pathExists(owner, repo, "fastlane/Fastfile", ref).then((p) => p || pathExists(owner, repo, "android/fastlane/Fastfile", ref)),
-    pathExists(owner, repo, "android/app/src/main/res/mipmap-hdpi/ic_launcher.png", ref),
-    pathExists(owner, repo, "ios/Runner/Assets.xcassets/AppIcon.appiconset", ref),
-    pathExists(owner, repo, "ios/ExportOptions.plist", ref),
-    getFileText(owner, repo, "android/app/src/main/AndroidManifest.xml", ref),
-    getFileText(owner, repo, "ios/Runner/Info.plist", ref),
-    getFileText(owner, repo, "pubspec.yaml", ref),
-    getFileText(owner, repo, "android/app/build.gradle", ref),
-    getFileText(owner, repo, "android/app/build.gradle.kts", ref),
+  const [manifestText, infoPlistText, gradleText] = await Promise.all([
+    read(android?.manifest),
+    read(ios?.infoPlist),
+    read(android?.buildFile),
   ]);
 
-  const androidPermissions = extractAndroidPermissions(manifestText);
-  const iosPermissions = extractIOSPermissions(infoPlistText);
+  const hasPrivacyPolicy = files.some((f) => /(^|\/)privacy([-_ ]?policy)?\.(md|txt|html)$/i.test(f));
+  const hasFastlane = files.some((f) => /(^|\/)fastlane\/Fastfile$/i.test(f));
+  const hasAppIconAndroid = files.some(
+    (f) => android && isInside(f, android.moduleDir) && /\/mipmap-[^/]+\/ic_launcher[^/]*$/.test(f)
+  );
+  const hasAppIconIos = files.some((f) => ios && isInside(f, ios.dir) && f.includes("AppIcon.appiconset/"));
 
   // Provenance of identifiers (Rule #49: Never fabricate identifiers)
   let androidPackageSource: string | undefined;
-  if (gradleText && /applicationId\s*[=\s]\s*["']([^"']+)["']/.test(gradleText)) {
-    androidPackageSource = "android/app/build.gradle (applicationId)";
-  } else if (ktsText && /applicationId\s*=\s*["']([^"']+)["']/.test(ktsText)) {
-    androidPackageSource = "android/app/build.gradle.kts (applicationId)";
-  } else if (manifestText && /package\s*=\s*["']([^"']+)["']/.test(manifestText)) {
-    androidPackageSource = "android/app/src/main/AndroidManifest.xml (package)";
+  if (gradleText && /applicationId\s*[=\s]\s*["']/.test(gradleText)) {
+    androidPackageSource = `${android!.buildFile} (applicationId)`;
+  } else if (gradleText && /namespace\s*[=\s]\s*["']/.test(gradleText)) {
+    androidPackageSource = `${android!.buildFile} (namespace)`;
+  } else if (baseAnalysis.androidPackage) {
+    androidPackageSource = `${android!.manifest} (package)`;
   }
-
-  let iosBundleIdSource: string | undefined;
-  if (baseAnalysis.iosBundleId) {
-    iosBundleIdSource = "ios/Runner.xcodeproj/project.pbxproj (PRODUCT_BUNDLE_IDENTIFIER)";
-  }
+  const iosBundleIdSource = baseAnalysis.iosBundleId
+    ? `${ios!.xcodeproj} (PRODUCT_BUNDLE_IDENTIFIER)`
+    : undefined;
 
   // Diagnostic checklist conforming to Rule #2 (Never block dev/test on missing production-only items)
   const missingFiles: MissingFileDiagnostic[] = [
-    {
-      id: "pubspec",
-      path: "pubspec.yaml",
-      category: "flutter",
-      label: "Flutter Configuration",
-      found: Boolean(pubspecText),
-      severity: "required",
-      impact: "Defines Flutter dependencies, app version, and build number.",
-      canBuildAnyway: false,
-    },
+    ...(framework === "flutter"
+      ? [
+          {
+            id: "pubspec",
+            path: "pubspec.yaml",
+            category: "flutter" as const,
+            label: "Flutter Configuration",
+            found: true,
+            severity: "required" as const,
+            impact: "Defines Flutter dependencies, app version, and build number.",
+            canBuildAnyway: false,
+          },
+        ]
+      : []),
     {
       id: "android-dir",
-      path: "android/",
+      path: android?.gradleRoot || "android/",
       category: "android",
       label: "Android Project Directory",
       found: baseAnalysis.hasAndroid,
@@ -111,7 +91,7 @@ export async function deepAnalyzeRepository(
     },
     {
       id: "android-gradle",
-      path: "android/app/build.gradle",
+      path: android?.buildFile ?? "build.gradle",
       category: "android",
       label: "Android Build Script",
       found: baseAnalysis.androidChecks.some((c) => c.id === "android-gradle" && c.found),
@@ -121,17 +101,17 @@ export async function deepAnalyzeRepository(
     },
     {
       id: "android-manifest",
-      path: "android/app/src/main/AndroidManifest.xml",
+      path: android?.manifest ?? "src/main/AndroidManifest.xml",
       category: "android",
       label: "Android Manifest",
-      found: Boolean(manifestText),
+      found: Boolean(android?.manifest),
       severity: "required",
       impact: "Defines application activities, permissions, and app name.",
       canBuildAnyway: false,
     },
     {
       id: "android-icon",
-      path: "android/app/src/main/res/mipmap-*/ic_launcher.png",
+      path: "src/main/res/mipmap-*/ic_launcher",
       category: "android",
       label: "Android Launcher Icon",
       found: hasAppIconAndroid,
@@ -141,7 +121,7 @@ export async function deepAnalyzeRepository(
     },
     {
       id: "ios-dir",
-      path: "ios/",
+      path: ios?.dir || "ios/",
       category: "ios",
       label: "iOS Project Directory",
       found: baseAnalysis.hasIOS,
@@ -151,7 +131,7 @@ export async function deepAnalyzeRepository(
     },
     {
       id: "ios-xcodeproj",
-      path: "ios/Runner.xcodeproj",
+      path: ios?.xcodeproj ?? "*.xcodeproj",
       category: "ios",
       label: "Xcode Project File",
       found: baseAnalysis.iosChecks.some((c) => c.id === "ios-xcodeproj" && c.found),
@@ -161,17 +141,17 @@ export async function deepAnalyzeRepository(
     },
     {
       id: "ios-info-plist",
-      path: "ios/Runner/Info.plist",
+      path: ios?.infoPlist ?? "Info.plist",
       category: "ios",
       label: "iOS Info.plist",
-      found: Boolean(infoPlistText),
+      found: Boolean(ios?.infoPlist || ios?.generatesInfoPlist),
       severity: "required",
       impact: "Configures bundle display name, permissions descriptions, and capabilities.",
       canBuildAnyway: false,
     },
     {
       id: "ios-icon",
-      path: "ios/Runner/Assets.xcassets/AppIcon.appiconset",
+      path: "Assets.xcassets/AppIcon.appiconset",
       category: "ios",
       label: "iOS App Icon Asset Catalog",
       found: hasAppIconIos,
@@ -202,7 +182,12 @@ export async function deepAnalyzeRepository(
   ];
 
   // Calculate separate Build Readiness vs Store Readiness scores
-  const buildChecks = missingFiles.filter((m) => m.severity === "required");
+  // A platform the project does not target is not a missing file.
+  const targeted = missingFiles.filter(
+    (m) =>
+      (m.category !== "android" || android || !ios) && (m.category !== "ios" || ios || !android)
+  );
+  const buildChecks = targeted.filter((m) => m.severity === "required");
   const buildReadinessPct =
     buildChecks.length === 0
       ? 100
@@ -210,7 +195,7 @@ export async function deepAnalyzeRepository(
           (buildChecks.filter((c) => c.found).length / buildChecks.length) * 100
         );
 
-  const storeChecks = missingFiles;
+  const storeChecks = targeted;
   const storeReadinessPct =
     storeChecks.length === 0
       ? 100
@@ -222,8 +207,8 @@ export async function deepAnalyzeRepository(
     ...baseAnalysis,
     missingFiles,
     detectedPermissions: {
-      android: androidPermissions,
-      ios: iosPermissions,
+      android: extractAndroidPermissions(manifestText),
+      ios: extractIOSPermissions(infoPlistText),
     },
     packageProvenance: {
       androidPackageSource,

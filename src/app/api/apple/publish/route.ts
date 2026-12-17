@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
-import { getAppleConfig, verifyAppleConnection } from "@/lib/apple/client";
+import { getAppleConfig, uploadIpa, verifyAppleConnection } from "@/lib/apple/client";
 import { getServerBuild, updateServerBuild } from "@/lib/build/store";
-import { execSync } from "child_process";
+import { syncEnvFromRequest } from "@/lib/credentials/manager";
 import fs from "fs";
 
 export async function POST(req: Request) {
   try {
+    syncEnvFromRequest(req);
     const {
       buildId,
       appId,
@@ -32,8 +33,7 @@ export async function POST(req: Request) {
 
     const config = getAppleConfig();
 
-    // Check if we should simulate
-    if (build.isDemoArtifact || simulateIfUnregistered || !config) {
+    if (build.isDemoArtifact || simulateIfUnregistered) {
       updateServerBuild(buildId, {
         googlePlayPublishStatus: "simulated",
         googlePlayPublishedTrack: track,
@@ -45,25 +45,26 @@ export async function POST(req: Request) {
         isSimulated: true,
         track,
         versionCode: build.buildNumber,
-        notice: !config
-          ? "App Store Connect credentials not configured in .env.local. Release was simulated."
-          : "Release was simulated per user request.",
+        notice: "Release was simulated, as requested. Nothing was sent to Apple.",
       });
+    }
+
+    if (build.buildMode !== "release-ipa") {
+      return NextResponse.json(
+        { error: "Apple only accepts signed Release IPA builds. Build this app again with the Release IPA format." },
+        { status: 400 }
+      );
+    }
+    if (!config) {
+      return NextResponse.json(
+        { error: "App Store Connect is not connected. Add the Issuer ID, Key ID and .p8 key on the Credentials page." },
+        { status: 501 }
+      );
     }
 
     // Verify Apple credentials
     const connCheck = await verifyAppleConnection(config);
     if (!connCheck.valid) {
-      if (simulateIfUnregistered) {
-        return NextResponse.json({
-          success: true,
-          isSimulated: true,
-          track,
-          versionCode: build.buildNumber,
-          notice: `App Store Connect rejected authentication (${connCheck.error}). Simulated release recorded.`,
-        });
-      }
-
       return NextResponse.json(
         {
           error: `App Store Connect authentication failed: ${connCheck.error || "Invalid credentials"}. Verify APPLE_KEY_ID and APPLE_ISSUER_ID.`,
@@ -72,66 +73,22 @@ export async function POST(req: Request) {
       );
     }
 
-    // Attempt upload with xcrun altool
     try {
-      const keyPath = process.env.APPLE_PRIVATE_KEY_PATH;
-      if (!keyPath || !fs.existsSync(keyPath)) {
-        throw new Error("APPLE_PRIVATE_KEY_PATH file not found on server disk for altool upload.");
-      }
-
-      const cmd = `xcrun altool --upload-package "${artifactPath}" --type ios --api-key "${config.keyId}" --api-issuer "${config.issuerId}" --p8-file-path "${keyPath}" --output-format json`;
-      const stdout = execSync(cmd, { encoding: "utf8", timeout: 180000 });
-
-      updateServerBuild(buildId, {
-        googlePlayPublishStatus: "success",
-        googlePlayPublishedTrack: track,
-        googlePlayPublishedAt: new Date().toISOString(),
-      });
-
-      return NextResponse.json({
-        success: true,
-        isSimulated: false,
-        track,
-        versionCode: build.buildNumber,
-        raw: stdout,
-      });
+      await uploadIpa(artifactPath);
     } catch (uploadErr: unknown) {
-      let errMsg = uploadErr instanceof Error ? uploadErr.message : String(uploadErr);
-
-      // Attempt to extract clean message from altool output
-      const errWithStdout = uploadErr as { stdout?: string; stderr?: string };
-      const rawOutput = (errWithStdout?.stdout || "") + "\n" + (errWithStdout?.stderr || "");
-      try {
-        if (rawOutput.includes("Cannot determine the Apple ID from Bundle ID")) {
-          errMsg = "App record not found in App Store Connect. Apple requires creating the app entry once at appstoreconnect.apple.com/apps before TestFlight uploads can be accepted.";
-        } else {
-          const jsonMatch = rawOutput.match(/\{[\s\S]*"product-errors"[\s\S]*\}/);
-          if (jsonMatch) {
-            const parsed = JSON.parse(jsonMatch[0]);
-            if (parsed["product-errors"] && parsed["product-errors"][0]?.message) {
-              errMsg = parsed["product-errors"][0].message;
-            }
-          }
-        }
-      } catch {
-        // Fallback to errMsg
-      }
-
-      if (simulateIfUnregistered) {
-        return NextResponse.json({
-          success: true,
-          isSimulated: true,
-          track,
-          versionCode: build.buildNumber,
-          notice: `altool upload encountered error (${errMsg}). Recorded as simulated release.`,
-        });
-      }
-
+      updateServerBuild(buildId, { googlePlayPublishStatus: "failed" });
       return NextResponse.json(
-        { error: `TestFlight upload failed: ${errMsg}` },
-        { status: 500 }
+        { error: `Upload to Apple failed: ${uploadErr instanceof Error ? uploadErr.message : String(uploadErr)}` },
+        { status: 502 }
       );
     }
+
+    updateServerBuild(buildId, {
+      googlePlayPublishStatus: "success",
+      googlePlayPublishedTrack: track,
+      googlePlayPublishedAt: new Date().toISOString(),
+    });
+    return NextResponse.json({ success: true, isSimulated: false, track, versionCode: build.buildNumber });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Unknown server error" },
