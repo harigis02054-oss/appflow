@@ -114,6 +114,15 @@ android {
       expect(extractIOSBundleId(pbxproj)).toBe("com.appflow.ios");
     });
 
+    it("ignores test targets, extensions and unresolved variables", () => {
+      const pbxproj = `
+        PRODUCT_BUNDLE_IDENTIFIER = com.acme.app.RunnerTests;
+        PRODUCT_BUNDLE_IDENTIFIER = "com.acme.app.widget";
+        PRODUCT_BUNDLE_IDENTIFIER = "$(BASE_ID)";
+        PRODUCT_BUNDLE_IDENTIFIER = "com.acme.app";`;
+      expect(extractIOSBundleId(pbxproj)).toBe("com.acme.app");
+    });
+
     it("returns undefined for null text", () => {
       expect(extractIOSBundleId(null)).toBeUndefined();
     });

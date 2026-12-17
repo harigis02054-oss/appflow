@@ -34,7 +34,7 @@ export async function POST(
       track: body.track,
     });
 
-    const overview = getTestingOverview(id);
+    const overview = await getTestingOverview(id);
     return NextResponse.json({ success: true, tester, overview });
   } catch (err) {
     return NextResponse.json(
@@ -58,7 +58,7 @@ export async function DELETE(
     }
 
     const removed = removeTester(id, testerId);
-    const overview = getTestingOverview(id);
+    const overview = await getTestingOverview(id);
     return NextResponse.json({ success: removed, overview });
   } catch (err) {
     return NextResponse.json(

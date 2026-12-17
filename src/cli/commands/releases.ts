@@ -92,8 +92,8 @@ export async function runReleasesCommand(
     const platform = ((flags.platform as string) || "android") as "android" | "ios";
     const track = (flags.track as string) || (platform === "ios" ? "testflight" : "internal-testing");
     const version = (flags.version as string) || app.version || "1.0.0";
-    const buildNumber = flags.buildNumber ? Number(flags.buildNumber) : (app.androidBuildNumber || 1) + 1;
-    const branch = (flags.branch as string) || "main";
+    const buildNumber = flags.buildNumber ? Number(flags.buildNumber) : ((platform === "ios" ? app.iosBuildNumber : app.androidBuildNumber) || 1) + 1;
+    const branch = (flags.branch as string) || app.analysis?.branch || "main";
 
     console.log(`${badge(`Initializing release pipeline for ${app.name} (${platform.toUpperCase()})...`, "info")}`);
 
@@ -107,6 +107,7 @@ export async function runReleasesCommand(
       version,
       buildNumber,
       actor: (flags.actor as string) || "CLI",
+      projectPath: app.analysis?.projectPath,
     });
 
     if (isJson) {

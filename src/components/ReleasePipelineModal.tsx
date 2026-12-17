@@ -3,6 +3,7 @@
 import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui";
+import { updateApp } from "@/lib/storage/apps";
 import { createVersionPlan } from "@/lib/release/versioning";
 import type { AppRecord, Platform, ReleaseTrack, VersionIncrementType } from "@/lib/types";
 import { Layers, ArrowRight, X, Shield, GitCommit, Sparkles } from "lucide-react";
@@ -62,6 +63,8 @@ export function ReleasePipelineModal({
           buildNumber: versionPlan.nextBuildNumber,
           androidPackage: app.androidPackage,
           iosBundleId: app.iosBundleId,
+          projectPath: app.analysis?.projectPath,
+          branch: app.analysis?.branch,
           actor: "Team Member",
         }),
       });
@@ -71,6 +74,13 @@ export function ReleasePipelineModal({
         throw new Error(data.error || "Failed to initiate release pipeline");
       }
 
+      // The next release must start from these numbers; stores reject reused ones.
+      updateApp(app.id, {
+        version: versionPlan.nextVersion,
+        ...(platform === "ios"
+          ? { iosBuildNumber: versionPlan.nextBuildNumber }
+          : { androidBuildNumber: versionPlan.nextBuildNumber }),
+      });
       onClose();
       router.push(`/releases/${data.release.id}`);
     } catch (err: unknown) {

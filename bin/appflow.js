@@ -6,9 +6,6 @@ var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __getProtoOf = Object.getPrototypeOf;
 var __hasOwnProp = Object.prototype.hasOwnProperty;
-var __esm = (fn, res) => function __init() {
-  return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
-};
 var __export = (target, all) => {
   for (var name in all)
     __defProp(target, name, { get: all[name], enumerable: true });
@@ -30,320 +27,6 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   mod
 ));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
-
-// src/lib/google-play/client.ts
-function getServiceAccount() {
-  const jsonStr = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
-  if (jsonStr && jsonStr.trim()) {
-    try {
-      return JSON.parse(jsonStr.trim());
-    } catch {
-    }
-  }
-  let jsonPath = process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH;
-  if (!jsonPath || !import_fs8.default.existsSync(jsonPath.trim())) {
-    try {
-      const envLocalPath = import_path8.default.join(process.cwd(), ".env.local");
-      if (import_fs8.default.existsSync(envLocalPath)) {
-        const rawEnv = import_fs8.default.readFileSync(envLocalPath, "utf-8");
-        for (const line of rawEnv.split("\n")) {
-          const trimmed = line.trim();
-          if (trimmed.startsWith("GOOGLE_SERVICE_ACCOUNT_JSON_PATH=")) {
-            const rawVal = trimmed.slice("GOOGLE_SERVICE_ACCOUNT_JSON_PATH=".length).trim().replace(/^["']|["']$/g, "");
-            if (rawVal && import_fs8.default.existsSync(rawVal)) {
-              jsonPath = rawVal;
-              process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH = rawVal;
-              break;
-            }
-          }
-        }
-      }
-    } catch {
-    }
-  }
-  if (!jsonPath || !import_fs8.default.existsSync(jsonPath.trim())) {
-    const candidateDirs = [
-      import_path8.default.join(process.cwd(), "../API_Keys"),
-      import_path8.default.join(process.cwd(), "API_Keys")
-    ];
-    for (const dir of candidateDirs) {
-      if (import_fs8.default.existsSync(dir)) {
-        try {
-          const files = import_fs8.default.readdirSync(dir);
-          const saFile = files.find((f) => f.endsWith(".json") && (f.includes("play") || f.includes("service") || f.includes("google")));
-          if (saFile) {
-            const foundPath = import_path8.default.join(dir, saFile);
-            jsonPath = foundPath;
-            process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH = foundPath;
-            break;
-          }
-        } catch {
-        }
-      }
-    }
-  }
-  if (jsonPath && import_fs8.default.existsSync(jsonPath.trim())) {
-    try {
-      const raw = import_fs8.default.readFileSync(jsonPath.trim(), "utf-8");
-      return JSON.parse(raw);
-    } catch {
-    }
-  }
-  let p12Path = process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH;
-  if (!p12Path || !import_fs8.default.existsSync(p12Path.trim())) {
-    const candidateDirs = [
-      import_path8.default.join(process.cwd(), "../API_Keys"),
-      import_path8.default.join(process.cwd(), "API_Keys")
-    ];
-    for (const dir of candidateDirs) {
-      if (import_fs8.default.existsSync(dir)) {
-        try {
-          const files = import_fs8.default.readdirSync(dir);
-          const p12File = files.find(
-            (f) => (f.endsWith(".p12") || f.endsWith(".pfx")) && (f.includes("play") || f.includes("service") || f.includes("google"))
-          );
-          if (p12File) {
-            p12Path = import_path8.default.join(dir, p12File);
-            process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH = p12Path;
-            break;
-          }
-        } catch {
-        }
-      }
-    }
-  }
-  if (p12Path && import_fs8.default.existsSync(p12Path.trim())) {
-    try {
-      const p12Buf = import_fs8.default.readFileSync(p12Path.trim());
-      const pass = process.env.GOOGLE_SERVICE_ACCOUNT_P12_PASSWORD || "notasecret";
-      const keyProc = (0, import_child_process.spawnSync)(
-        "openssl",
-        ["pkcs12", "-nodes", "-nocerts", "-passin", `pass:${pass}`],
-        {
-          input: p12Buf,
-          encoding: "utf-8"
-        }
-      );
-      const pemMatch = keyProc.stdout?.match(
-        /-----BEGIN[ A-Z0-9_-]+PRIVATE KEY-----[\s\S]*?-----END[ A-Z0-9_-]+PRIVATE KEY-----/
-      );
-      if (pemMatch) {
-        let email = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || "";
-        if (!email) {
-          const certProc = (0, import_child_process.spawnSync)(
-            "openssl",
-            ["pkcs12", "-nodes", "-nokeys", "-passin", `pass:${pass}`],
-            {
-              input: p12Buf,
-              encoding: "utf-8"
-            }
-          );
-          const match = certProc.stdout?.match(
-            /(?:emailAddress|CN)\s*=\s*([^,\/\n\r]+@[^,\/\n\r]+)/i
-          );
-          if (match) email = match[1].trim();
-        }
-        if (email) {
-          const projectId = email.includes("@") ? email.split("@")[1].replace(/\.iam\.gserviceaccount\.com$|\.gserviceaccount\.com$/, "") : "google-play-project";
-          return {
-            type: "service_account",
-            project_id: projectId,
-            private_key_id: "p12-key",
-            private_key: pemMatch[0].trim(),
-            client_email: email,
-            client_id: "",
-            auth_uri: "https://accounts.google.com/o/oauth2/auth",
-            token_uri: GOOGLE_TOKEN_URL,
-            auth_provider_x509_cert_url: "https://www.googleapis.com/oauth2/v1/certs",
-            client_x509_cert_url: ""
-          };
-        }
-      }
-    } catch {
-    }
-  }
-  return null;
-}
-var import_fs8, import_path8, import_child_process, GOOGLE_TOKEN_URL;
-var init_client = __esm({
-  "src/lib/google-play/client.ts"() {
-    "use strict";
-    import_fs8 = __toESM(require("fs"));
-    import_path8 = __toESM(require("path"));
-    import_child_process = require("child_process");
-    GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
-  }
-});
-
-// src/lib/apple/client.ts
-var init_client2 = __esm({
-  "src/lib/apple/client.ts"() {
-    "use strict";
-  }
-});
-
-// src/lib/build/store.ts
-function isValidBuildId(id) {
-  return /^[a-zA-Z0-9_-]{4,64}$/.test(id);
-}
-function ensureBuildsDir8() {
-  if (!import_fs10.default.existsSync(BUILDS_DIR8)) {
-    import_fs10.default.mkdirSync(BUILDS_DIR8, { recursive: true });
-  }
-}
-function isPathContained(baseDir, targetPath) {
-  const rel = import_path10.default.relative(import_path10.default.resolve(baseDir), import_path10.default.resolve(targetPath));
-  return !rel.startsWith("..") && !import_path10.default.isAbsolute(rel) && rel !== "";
-}
-function createBuildDir(buildId) {
-  if (!isValidBuildId(buildId)) {
-    throw new Error(`Invalid buildId format: '${buildId}'`);
-  }
-  ensureBuildsDir8();
-  const dir = import_path10.default.join(BUILDS_DIR8, buildId);
-  if (!isPathContained(BUILDS_DIR8, dir)) {
-    throw new Error("Path traversal attempted");
-  }
-  if (!import_fs10.default.existsSync(dir)) {
-    import_fs10.default.mkdirSync(dir, { recursive: true });
-  }
-  return dir;
-}
-function getExistingBuildDir(buildId) {
-  if (!isValidBuildId(buildId)) {
-    return null;
-  }
-  const dir = import_path10.default.join(BUILDS_DIR8, buildId);
-  if (!isPathContained(BUILDS_DIR8, dir)) {
-    return null;
-  }
-  return import_fs10.default.existsSync(dir) ? dir : null;
-}
-function listServerBuilds(appId) {
-  ensureBuildsDir8();
-  if (!import_fs10.default.existsSync(JOBS_FILE)) {
-    return [];
-  }
-  try {
-    const content = import_fs10.default.readFileSync(JOBS_FILE, "utf-8");
-    const builds = JSON.parse(content);
-    const sorted = builds.sort((a, b) => a.startedAt < b.startedAt ? 1 : -1);
-    return appId ? sorted.filter((b) => b.appId === appId) : sorted;
-  } catch {
-    return [];
-  }
-}
-function getServerBuild(id) {
-  const builds = listServerBuilds();
-  return builds.find((b) => b.id === id) || null;
-}
-function saveServerBuild(build) {
-  ensureBuildsDir8();
-  const builds = listServerBuilds();
-  const idx = builds.findIndex((b) => b.id === build.id);
-  if (idx >= 0) {
-    builds[idx] = build;
-  } else {
-    builds.push(build);
-  }
-  import_fs10.default.writeFileSync(JOBS_FILE, JSON.stringify(builds, null, 2), "utf-8");
-}
-function updateServerBuild(id, patch) {
-  const build = getServerBuild(id);
-  if (!build) return null;
-  const updated = { ...build, ...patch };
-  if ((patch.status === "success" || patch.status === "failed" || patch.status === "blocked" || patch.status === "cancelled") && !updated.completedAt) {
-    updated.completedAt = (/* @__PURE__ */ new Date()).toISOString();
-    updated.durationMs = new Date(updated.completedAt).getTime() - new Date(updated.startedAt).getTime();
-  }
-  saveServerBuild(updated);
-  return updated;
-}
-function appendServerLog(buildId, message, level = "info") {
-  const dir = createBuildDir(buildId);
-  const logFile = import_path10.default.join(dir, "logs.jsonl");
-  let lineCount = logLineIndexCache.get(buildId);
-  if (lineCount === void 0) {
-    lineCount = import_fs10.default.existsSync(logFile) ? import_fs10.default.readFileSync(logFile, "utf-8").split("\n").filter(Boolean).length : 0;
-  }
-  const logLine = {
-    index: lineCount,
-    timestamp: (/* @__PURE__ */ new Date()).toISOString(),
-    message,
-    level
-  };
-  logLineIndexCache.set(buildId, lineCount + 1);
-  import_fs10.default.appendFileSync(logFile, JSON.stringify(logLine) + "\n", "utf-8");
-  return logLine;
-}
-function getServerLogs(buildId, sinceIndex = 0) {
-  const dir = getExistingBuildDir(buildId);
-  if (!dir) {
-    return { lines: [], totalLines: 0 };
-  }
-  const logFile = import_path10.default.join(dir, "logs.jsonl");
-  if (!import_fs10.default.existsSync(logFile)) {
-    return { lines: [], totalLines: 0 };
-  }
-  try {
-    const raw = import_fs10.default.readFileSync(logFile, "utf-8");
-    const allLines = raw.split("\n").filter(Boolean).map((line) => {
-      try {
-        return JSON.parse(line);
-      } catch {
-        return null;
-      }
-    }).filter((item) => item !== null);
-    const filtered = allLines.filter((l) => l.index >= sinceIndex);
-    return { lines: filtered, totalLines: allLines.length };
-  } catch {
-    return { lines: [], totalLines: 0 };
-  }
-}
-function cleanBuildWorkspace(buildId) {
-  const dir = getExistingBuildDir(buildId);
-  if (!dir) return;
-  const workspaceDir = import_path10.default.join(dir, "workspace");
-  if (import_fs10.default.existsSync(workspaceDir)) {
-    try {
-      import_fs10.default.rmSync(workspaceDir, { recursive: true, force: true });
-    } catch {
-    }
-  }
-}
-function pruneOldBuildArtifacts(maxDays = 14) {
-  ensureBuildsDir8();
-  const builds = listServerBuilds();
-  const cutoffTime = Date.now() - maxDays * 24 * 60 * 60 * 1e3;
-  const workspaceCutoffTime = Date.now() - 1 * 24 * 60 * 60 * 1e3;
-  let prunedCount = 0;
-  for (const build of builds) {
-    const buildTime = new Date(build.startedAt).getTime();
-    const buildDir = getExistingBuildDir(build.id);
-    if (buildDir && buildTime < workspaceCutoffTime) {
-      cleanBuildWorkspace(build.id);
-    }
-    if (buildTime < cutoffTime && build.artifactPath && import_fs10.default.existsSync(build.artifactPath)) {
-      try {
-        import_fs10.default.unlinkSync(build.artifactPath);
-        prunedCount++;
-      } catch {
-      }
-    }
-  }
-  return prunedCount;
-}
-var import_fs10, import_path10, BUILDS_DIR8, JOBS_FILE, logLineIndexCache;
-var init_store = __esm({
-  "src/lib/build/store.ts"() {
-    "use strict";
-    import_fs10 = __toESM(require("fs"));
-    import_path10 = __toESM(require("path"));
-    BUILDS_DIR8 = import_path10.default.join(process.cwd(), ".builds");
-    JOBS_FILE = import_path10.default.join(BUILDS_DIR8, "jobs.json");
-    logLineIndexCache = /* @__PURE__ */ new Map();
-  }
-});
 
 // src/cli/index.ts
 var index_exports = {};
@@ -468,9 +151,9 @@ function formatDuration(ms) {
 }
 
 // src/cli/client.ts
-var import_fs15 = __toESM(require("fs"));
-var import_path14 = __toESM(require("path"));
-var import_os4 = __toESM(require("os"));
+var import_fs19 = __toESM(require("fs"));
+var import_path17 = __toESM(require("path"));
+var import_os5 = __toESM(require("os"));
 
 // src/lib/storage/server-store.ts
 var import_fs = __toESM(require("fs"));
@@ -642,137 +325,6 @@ function saveStoreListing(listing) {
 var import_fs4 = __toESM(require("fs"));
 var import_path4 = __toESM(require("path"));
 var import_crypto = __toESM(require("crypto"));
-
-// src/lib/storage/storage.ts
-function isBrowser() {
-  return typeof window !== "undefined";
-}
-var ServerStorageDriver = class {
-  constructor() {
-    this.memoryCache = /* @__PURE__ */ new Map();
-    this.pendingFetches = /* @__PURE__ */ new Set();
-    this.broadcastChannel = null;
-    this.migratedLegacy = false;
-    if (isBrowser()) {
-      try {
-        if ("BroadcastChannel" in window) {
-          this.broadcastChannel = new BroadcastChannel("appflow:storage-sync");
-          this.broadcastChannel.onmessage = (event) => {
-            if (event.data?.collection && Array.isArray(event.data?.items)) {
-              this.memoryCache.set(event.data.collection, event.data.items);
-              window.dispatchEvent(
-                new CustomEvent("appflow:storage-change", {
-                  detail: { collection: event.data.collection }
-                })
-              );
-            }
-          };
-        }
-      } catch {
-      }
-      this.migrateLegacyLocalStorage();
-    }
-  }
-  migrateLegacyLocalStorage() {
-    if (!isBrowser() || this.migratedLegacy) return;
-    this.migratedLegacy = true;
-    try {
-      const collections = ["apps", "repositories", "builds", "releases", "activity", "settings"];
-      for (const col of collections) {
-        const key = `appflow:${col}`;
-        const raw = window.localStorage.getItem(key);
-        if (raw) {
-          try {
-            const items = JSON.parse(raw);
-            if (Array.isArray(items) && items.length > 0) {
-              fetch("/api/storage", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ collection: col, items })
-              }).catch(() => {
-              });
-            }
-          } catch {
-          }
-          window.localStorage.removeItem(key);
-        }
-      }
-    } catch {
-    }
-  }
-  getAll(collection) {
-    if (!this.memoryCache.has(collection)) {
-      if (isBrowser() && !this.pendingFetches.has(collection)) {
-        this.pendingFetches.add(collection);
-        fetch(`/api/storage?collection=${encodeURIComponent(collection)}`).then((res) => res.ok ? res.json() : null).then((data) => {
-          if (data && Array.isArray(data.items)) {
-            this.memoryCache.set(collection, data.items);
-            window.dispatchEvent(
-              new CustomEvent("appflow:storage-change", { detail: { collection } })
-            );
-          }
-        }).catch(() => {
-        }).finally(() => {
-          this.pendingFetches.delete(collection);
-        });
-      }
-      return [];
-    }
-    return this.memoryCache.get(collection) || [];
-  }
-  setAll(collection, items) {
-    this.memoryCache.set(collection, items);
-    if (isBrowser()) {
-      window.dispatchEvent(
-        new CustomEvent("appflow:storage-change", { detail: { collection } })
-      );
-      if (this.broadcastChannel) {
-        try {
-          this.broadcastChannel.postMessage({ collection, items });
-        } catch {
-        }
-      }
-      fetch("/api/storage", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ collection, items })
-      }).catch((err) => {
-        console.error(`[storage] Background sync failed for "${collection}":`, err);
-      });
-    }
-  }
-  clear(collection) {
-    this.memoryCache.delete(collection);
-    if (isBrowser()) {
-      window.dispatchEvent(
-        new CustomEvent("appflow:storage-change", { detail: { collection } })
-      );
-      if (this.broadcastChannel) {
-        try {
-          this.broadcastChannel.postMessage({ collection, items: [] });
-        } catch {
-        }
-      }
-      fetch(`/api/storage?collection=${encodeURIComponent(collection)}`, {
-        method: "DELETE"
-      }).catch((err) => {
-        console.error(`[storage] Background clear failed for "${collection}":`, err);
-      });
-    }
-  }
-};
-var driver = new ServerStorageDriver();
-
-// src/lib/storage/apps.ts
-var COLLECTION = "apps";
-function getApps() {
-  return driver.getAll(COLLECTION);
-}
-function getApp(id) {
-  return getApps().find((a) => a.id === id);
-}
-
-// src/lib/testing/store.ts
 var BUILDS_DIR4 = import_path4.default.join(process.cwd(), ".builds");
 var TESTING_FILE = import_path4.default.join(BUILDS_DIR4, "testing.json");
 function ensureBuildsDir4() {
@@ -867,11 +419,11 @@ function computeClosedTestingPrerequisites(testers, startDateStr) {
     statusSummary
   };
 }
-function getTestingOverview(appId) {
-  const app = getApp(appId);
+async function getTestingOverview(appId) {
+  const app = await getStorageProvider().getApp(appId);
   const appName = app?.name || "Application";
   const platform = app?.iosBundleId ? "ios" : "android";
-  const bundleId = app?.androidPackage || app?.iosBundleId || "com.example.app";
+  const bundleId = app?.androidPackage;
   const { appData: data } = getAppData(appId, platform);
   const allTesters = [];
   data.groups.forEach((g) => {
@@ -880,8 +432,8 @@ function getTestingOverview(appId) {
   });
   const closedTesting = computeClosedTestingPrerequisites(allTesters, data.closedTestingStartDate);
   const defaultStoreLinks = {
-    googlePlayOptInUrl: platform === "android" ? `https://play.google.com/apps/testing/${bundleId}` : void 0,
-    googlePlayPublicUrl: platform === "android" ? `https://play.google.com/store/apps/details?id=${bundleId}` : void 0,
+    googlePlayOptInUrl: platform === "android" && bundleId ? `https://play.google.com/apps/testing/${bundleId}` : void 0,
+    googlePlayPublicUrl: platform === "android" && bundleId ? `https://play.google.com/store/apps/details?id=${bundleId}` : void 0,
     testFlightPublicUrl: platform === "ios" ? data.storeLinks?.testFlightPublicUrl || void 0 : void 0,
     appStorePublicUrl: platform === "ios" ? data.storeLinks?.appStorePublicUrl || void 0 : void 0,
     internalAppSharingUrl: data.storeLinks?.internalAppSharingUrl,
@@ -1145,11 +697,412 @@ function listNotifications() {
 }
 
 // src/lib/credentials/manager.ts
+var import_fs12 = __toESM(require("fs"));
+var import_path11 = __toESM(require("path"));
+
+// src/lib/google-play/client.ts
 var import_fs9 = __toESM(require("fs"));
 var import_path9 = __toESM(require("path"));
-init_client();
-init_client2();
-var ENV_LOCAL_PATH = import_path9.default.join(process.cwd(), ".env.local");
+
+// src/lib/credentials/key-files.ts
+var import_fs8 = __toESM(require("fs"));
+var import_os2 = __toESM(require("os"));
+var import_path8 = __toESM(require("path"));
+var import_crypto3 = __toESM(require("crypto"));
+var import_child_process = require("child_process");
+var KEYS_DIR = import_path8.default.join(process.cwd(), "API_Keys");
+var keyDirs = () => [
+  KEYS_DIR,
+  import_path8.default.join(process.cwd(), "../API_Keys"),
+  import_path8.default.join(import_os2.default.homedir(), "Desktop/API_Keys")
+];
+var profileDirs = () => [
+  import_path8.default.join(import_os2.default.homedir(), "Library/MobileDevice/Provisioning Profiles"),
+  import_path8.default.join(import_os2.default.homedir(), "Library/Developer/Xcode/UserData/Provisioning Profiles")
+];
+function classifyKeyFile(name, content) {
+  const ext = import_path8.default.extname(name).toLowerCase();
+  if (content.length === 0) return "unknown";
+  if (content.subarray(0, 4).toString("hex") === "feedfeed") return "android-keystore";
+  if (ext === ".mobileprovision" || content.includes("<key>ProvisionedDevices</key>") || content.includes("<key>DeveloperCertificates</key>") && content.includes("<key>Entitlements</key>")) {
+    return "ios-profile";
+  }
+  const text = content.subarray(0, 64 * 1024).toString("utf8").trim();
+  if (text.startsWith("{")) {
+    try {
+      const json = JSON.parse(text);
+      return json.type === "service_account" && json.private_key && json.client_email ? "google-json" : "unknown";
+    } catch {
+      return "unknown";
+    }
+  }
+  if (text.includes("BEGIN PRIVATE KEY")) {
+    try {
+      return import_crypto3.default.createPrivateKey(text).asymmetricKeyType === "ec" ? "apple-p8" : "unknown";
+    } catch {
+      return "unknown";
+    }
+  }
+  if (content[0] === 48) {
+    if (ext === ".jks" || ext === ".keystore") return "android-keystore";
+    if (ext === ".p12" || ext === ".pfx") {
+      const opened = (0, import_child_process.spawnSync)("openssl", ["pkcs12", "-nokeys", "-passin", "pass:notasecret"], { input: content });
+      return opened.status === 0 || /play|service|google/i.test(name) ? "google-p12" : "apple-certificate";
+    }
+  }
+  return "unknown";
+}
+var cache = /* @__PURE__ */ new Map();
+function kindOf(file) {
+  try {
+    const stat = import_fs8.default.statSync(file);
+    if (stat.size > 1024 * 1024) return "unknown";
+    const stamp = `${stat.mtimeMs}:${stat.size}`;
+    const hit = cache.get(file);
+    if (hit?.stamp === stamp) return hit.kind;
+    const kind = classifyKeyFile(import_path8.default.basename(file), import_fs8.default.readFileSync(file));
+    cache.set(file, { stamp, kind });
+    return kind;
+  } catch {
+    return "unknown";
+  }
+}
+function listFiles(dir, depth) {
+  try {
+    return import_fs8.default.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const full = import_path8.default.join(dir, e.name);
+      if (e.isFile()) return e.name.startsWith(".") ? [] : [full];
+      return e.isDirectory() && depth > 0 && !e.name.startsWith(".") ? listFiles(full, depth - 1) : [];
+    });
+  } catch {
+    return [];
+  }
+}
+function findKeyFiles(kind) {
+  const dirs = [...keyDirs(), ...kind === "ios-profile" ? profileDirs() : []];
+  const seen = new Set(dirs.map((d) => import_path8.default.resolve(d)));
+  return [...seen].flatMap((d) => listFiles(d, 3)).filter((f) => kindOf(f) === kind);
+}
+function appleKeyIdFromName(file) {
+  return import_path8.default.basename(file).match(/(?:Auth|Api)Key_([A-Z0-9]{8,12})\b/i)?.[1]?.toUpperCase();
+}
+function findAppleKeyFile(keyId) {
+  const files = findKeyFiles("apple-p8");
+  const match = keyId && files.find((f) => appleKeyIdFromName(f) === keyId.toUpperCase());
+  return match || (files.length === 1 ? files[0] : void 0);
+}
+
+// src/lib/google-play/client.ts
+var import_child_process2 = require("child_process");
+var GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
+function getServiceAccount() {
+  const jsonStr = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
+  if (jsonStr && jsonStr.trim()) {
+    try {
+      return JSON.parse(jsonStr.trim());
+    } catch {
+    }
+  }
+  let jsonPath = process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH;
+  if (!jsonPath || !import_fs9.default.existsSync(jsonPath.trim())) {
+    try {
+      const envLocalPath = import_path9.default.join(process.cwd(), ".env.local");
+      if (import_fs9.default.existsSync(envLocalPath)) {
+        const rawEnv = import_fs9.default.readFileSync(envLocalPath, "utf-8");
+        for (const line of rawEnv.split("\n")) {
+          const trimmed = line.trim();
+          if (trimmed.startsWith("GOOGLE_SERVICE_ACCOUNT_JSON_PATH=")) {
+            const rawVal = trimmed.slice("GOOGLE_SERVICE_ACCOUNT_JSON_PATH=".length).trim().replace(/^["']|["']$/g, "");
+            if (rawVal && import_fs9.default.existsSync(rawVal)) {
+              jsonPath = rawVal;
+              process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH = rawVal;
+              break;
+            }
+          }
+        }
+      }
+    } catch {
+    }
+  }
+  if (!jsonPath || !import_fs9.default.existsSync(jsonPath.trim())) {
+    jsonPath = findKeyFiles("google-json")[0];
+  }
+  if (jsonPath && import_fs9.default.existsSync(jsonPath.trim())) {
+    try {
+      const raw = import_fs9.default.readFileSync(jsonPath.trim(), "utf-8");
+      return JSON.parse(raw);
+    } catch {
+    }
+  }
+  let p12Path = process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH;
+  if (!p12Path || !import_fs9.default.existsSync(p12Path.trim())) {
+    p12Path = findKeyFiles("google-p12")[0];
+  }
+  if (p12Path && import_fs9.default.existsSync(p12Path.trim())) {
+    try {
+      const p12Buf = import_fs9.default.readFileSync(p12Path.trim());
+      const pass = process.env.GOOGLE_SERVICE_ACCOUNT_P12_PASSWORD || "notasecret";
+      const keyProc = (0, import_child_process2.spawnSync)(
+        "openssl",
+        ["pkcs12", "-nodes", "-nocerts", "-passin", `pass:${pass}`],
+        {
+          input: p12Buf,
+          encoding: "utf-8"
+        }
+      );
+      const pemMatch = keyProc.stdout?.match(
+        /-----BEGIN[ A-Z0-9_-]+PRIVATE KEY-----[\s\S]*?-----END[ A-Z0-9_-]+PRIVATE KEY-----/
+      );
+      if (pemMatch) {
+        let email = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || "";
+        if (!email) {
+          const certProc = (0, import_child_process2.spawnSync)(
+            "openssl",
+            ["pkcs12", "-nodes", "-nokeys", "-passin", `pass:${pass}`],
+            {
+              input: p12Buf,
+              encoding: "utf-8"
+            }
+          );
+          const match = certProc.stdout?.match(
+            /(?:emailAddress|CN)\s*=\s*([^,\/\n\r]+@[^,\/\n\r]+)/i
+          );
+          if (match) email = match[1].trim();
+        }
+        if (email) {
+          const projectId = email.includes("@") ? email.split("@")[1].replace(/\.iam\.gserviceaccount\.com$|\.gserviceaccount\.com$/, "") : "google-play-project";
+          return {
+            type: "service_account",
+            project_id: projectId,
+            private_key_id: "p12-key",
+            private_key: pemMatch[0].trim(),
+            client_email: email,
+            client_id: "",
+            auth_uri: "https://accounts.google.com/o/oauth2/auth",
+            token_uri: GOOGLE_TOKEN_URL,
+            auth_provider_x509_cert_url: "https://www.googleapis.com/oauth2/v1/certs",
+            client_x509_cert_url: ""
+          };
+        }
+      }
+    } catch {
+    }
+  }
+  return null;
+}
+
+// src/lib/apple/client.ts
+var import_crypto4 = __toESM(require("crypto"));
+var import_fs10 = __toESM(require("fs"));
+function getAppleConfig() {
+  const issuerId = process.env.APPLE_ISSUER_ID;
+  let keyId = process.env.APPLE_KEY_ID;
+  let privateKey = process.env.APPLE_PRIVATE_KEY;
+  if (!privateKey) {
+    const configured = process.env.APPLE_PRIVATE_KEY_PATH;
+    const keyFile = configured && import_fs10.default.existsSync(configured) ? configured : findAppleKeyFile(keyId);
+    if (keyFile) {
+      privateKey = import_fs10.default.readFileSync(keyFile, "utf8");
+      keyId ||= appleKeyIdFromName(keyFile);
+    }
+  }
+  if (!issuerId || !keyId || !privateKey) {
+    return null;
+  }
+  return { issuerId, keyId, privateKey };
+}
+function encodeBase64Url(buffer) {
+  const b = typeof buffer === "string" ? Buffer.from(buffer) : buffer;
+  return b.toString("base64").replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+function generateAppleJWT(config) {
+  const header = {
+    alg: "ES256",
+    kid: config.keyId,
+    typ: "JWT"
+  };
+  const now = Math.floor(Date.now() / 1e3);
+  const payload = {
+    iss: config.issuerId,
+    iat: now,
+    exp: now + 10 * 60,
+    // 10 minutes (max 20)
+    aud: "appstoreconnect-v1"
+  };
+  const encodedHeader = encodeBase64Url(JSON.stringify(header));
+  const encodedPayload = encodeBase64Url(JSON.stringify(payload));
+  const dataToSign = `${encodedHeader}.${encodedPayload}`;
+  const signature = import_crypto4.default.sign("SHA256", Buffer.from(dataToSign), {
+    key: config.privateKey,
+    dsaEncoding: "ieee-p1363"
+  });
+  const encodedSignature = encodeBase64Url(signature);
+  return `${dataToSign}.${encodedSignature}`;
+}
+async function appleGet(config, route) {
+  const res = await fetch(`https://api.appstoreconnect.apple.com/v1${route}`, {
+    headers: { Authorization: `Bearer ${generateAppleJWT(config)}` },
+    cache: "no-store"
+  });
+  if (!res.ok) throw new Error(`App Store Connect returned HTTP ${res.status}`);
+  return res.json();
+}
+async function getAppleBuildState(bundleId, version, buildNumber) {
+  const config = getAppleConfig();
+  if (!config) return null;
+  const apps = await appleGet(
+    config,
+    `/apps?filter[bundleId]=${encodeURIComponent(bundleId)}`
+  );
+  const app = apps.data.find((a) => a.attributes.bundleId === bundleId);
+  if (!app) return null;
+  const builds = await appleGet(
+    config,
+    `/builds?filter[app]=${app.id}&filter[version]=${buildNumber}&filter[preReleaseVersion.version]=${encodeURIComponent(version)}`
+  );
+  return builds.data[0]?.attributes.processingState ?? null;
+}
+
+// src/lib/build/signing.ts
+var import_fs11 = __toESM(require("fs"));
+var import_path10 = __toESM(require("path"));
+var import_child_process3 = require("child_process");
+var import_util = require("util");
+var run = (0, import_util.promisify)(import_child_process3.execFile);
+function getKeystoreConfig() {
+  const storePath = process.env.ANDROID_KEYSTORE_PATH;
+  const storeBase64 = process.env.ANDROID_KEYSTORE_BASE64;
+  const storePassword = process.env.ANDROID_KEYSTORE_PASSWORD;
+  const keyAlias = process.env.ANDROID_KEY_ALIAS;
+  const keyPassword = process.env.ANDROID_KEY_PASSWORD || storePassword;
+  const hasKeystore = Boolean(
+    storePath && import_fs11.default.existsSync(storePath) || storeBase64
+  );
+  const configured = Boolean(hasKeystore && storePassword && keyAlias);
+  return {
+    configured,
+    storeFilePath: storePath,
+    storePassword,
+    keyAlias,
+    keyPassword
+  };
+}
+function injectWorkspaceSigningConfig(androidDir) {
+  const config = getKeystoreConfig();
+  if (!config.configured) {
+    return { injected: false, cleanup: () => {
+    } };
+  }
+  if (!import_fs11.default.existsSync(androidDir)) {
+    return { injected: false, cleanup: () => {
+    } };
+  }
+  const keyPropsFile = import_path10.default.join(androidDir, "key.properties");
+  let temporaryKeystorePath = null;
+  let finalStorePath = config.storeFilePath && import_fs11.default.existsSync(config.storeFilePath) ? import_path10.default.resolve(config.storeFilePath) : void 0;
+  if (!finalStorePath && process.env.ANDROID_KEYSTORE_BASE64) {
+    temporaryKeystorePath = import_path10.default.join(androidDir, "release-upload.jks");
+    import_fs11.default.writeFileSync(
+      temporaryKeystorePath,
+      Buffer.from(process.env.ANDROID_KEYSTORE_BASE64, "base64"),
+      { mode: 384 }
+    );
+    finalStorePath = temporaryKeystorePath;
+  }
+  if (!finalStorePath) {
+    return { injected: false, cleanup: () => {
+    } };
+  }
+  const keyPropsContent = [
+    `storeFile=${finalStorePath}`,
+    `storePassword=${config.storePassword}`,
+    `keyAlias=${config.keyAlias}`,
+    `keyPassword=${config.keyPassword}`
+  ].join("\n");
+  import_fs11.default.writeFileSync(keyPropsFile, keyPropsContent, {
+    encoding: "utf-8",
+    mode: 384
+  });
+  const cleanup = () => {
+    try {
+      if (import_fs11.default.existsSync(keyPropsFile)) {
+        import_fs11.default.unlinkSync(keyPropsFile);
+      }
+      if (temporaryKeystorePath && import_fs11.default.existsSync(temporaryKeystorePath)) {
+        import_fs11.default.unlinkSync(temporaryKeystorePath);
+      }
+    } catch {
+    }
+  };
+  return { injected: true, cleanup };
+}
+function fingerprint(keytoolOutput) {
+  return keytoolOutput.match(/SHA256:\s*([0-9A-F:]+)/i)?.[1]?.toUpperCase();
+}
+async function ensureBundleSigned(aabPath, javaHome) {
+  const { storePassword, keyPassword, keyAlias, storeFilePath } = getKeystoreConfig();
+  const tool = (name) => javaHome ? import_path10.default.join(javaHome, "bin", name) : name;
+  const tempDir = import_fs11.default.mkdtempSync(import_path10.default.join(import_path10.default.dirname(aabPath), "sign-"));
+  try {
+    let keystore = storeFilePath && import_fs11.default.existsSync(storeFilePath) ? storeFilePath : void 0;
+    if (!keystore) {
+      keystore = import_path10.default.join(tempDir, "upload.jks");
+      import_fs11.default.writeFileSync(keystore, Buffer.from(process.env.ANDROID_KEYSTORE_BASE64 ?? "", "base64"), { mode: 384 });
+    }
+    const env = { ...process.env, AF_STORE_PASS: storePassword, AF_KEY_PASS: keyPassword };
+    const expected = fingerprint(
+      (await run(tool("keytool"), ["-list", "-v", "-keystore", keystore, "-alias", keyAlias, "-storepass:env", "AF_STORE_PASS"], { env })).stdout
+    );
+    const signer = async () => {
+      try {
+        return fingerprint((await run(tool("keytool"), ["-printcert", "-jarfile", aabPath])).stdout);
+      } catch {
+        return void 0;
+      }
+    };
+    if (!expected) throw new Error("Could not read the upload certificate from the keystore.");
+    if (await signer() === expected) return "already";
+    await run("zip", ["-q", "-d", aabPath, "META-INF/*.SF", "META-INF/*.RSA", "META-INF/*.DSA", "META-INF/*.EC", "META-INF/MANIFEST.MF"]).catch(() => {
+    });
+    await run(
+      tool("jarsigner"),
+      ["-keystore", keystore, "-storepass:env", "AF_STORE_PASS", "-keypass:env", "AF_KEY_PASS", aabPath, keyAlias],
+      { env, maxBuffer: 64 * 1024 * 1024 }
+    );
+    if (await signer() !== expected) throw new Error("The bundle is still not signed with the upload key.");
+    return "resigned";
+  } finally {
+    import_fs11.default.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+function sweepStaleSigningFiles(baseDir = import_path10.default.join(process.cwd(), ".builds")) {
+  let cleanedCount = 0;
+  const sweep = (dir, depth) => {
+    let entries;
+    try {
+      entries = import_fs11.default.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = import_path10.default.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (depth > 0 && entry.name !== "node_modules" && entry.name !== "Pods") sweep(full, depth - 1);
+      } else if (entry.name === "key.properties" || entry.name === "release-upload.jks") {
+        try {
+          import_fs11.default.unlinkSync(full);
+          cleanedCount++;
+        } catch {
+        }
+      }
+    }
+  };
+  sweep(baseDir, 6);
+  return cleanedCount;
+}
+
+// src/lib/credentials/manager.ts
+var ENV_LOCAL_PATH = import_path11.default.join(process.cwd(), ".env.local");
 function maskString(val, prefixLen = 4, suffixLen = 4) {
   if (!val) return "";
   const trimmed = val.trim();
@@ -1188,9 +1141,10 @@ function parseVaultCookie(cookieHeader) {
     return {};
   }
 }
+var VAULT_KEY = /^(GITHUB_TOKEN|(GOOGLE_SERVICE_ACCOUNT|APPLE|ANDROID_KEY|SUPABASE|NEXT_PUBLIC_SUPABASE)[A-Z0-9_]*)$/;
 function syncEnvFromVault(vault) {
   for (const [key, val] of Object.entries(vault)) {
-    if (val && typeof val === "string") {
+    if (VAULT_KEY.test(key) && val && typeof val === "string") {
       process.env[key] = val;
     }
   }
@@ -1217,8 +1171,8 @@ function syncEnvFromRequest(req) {
 }
 function syncEnvFromDisk() {
   try {
-    if (import_fs9.default.existsSync(ENV_LOCAL_PATH)) {
-      const content = import_fs9.default.readFileSync(ENV_LOCAL_PATH, "utf-8");
+    if (import_fs12.default.existsSync(ENV_LOCAL_PATH)) {
+      const content = import_fs12.default.readFileSync(ENV_LOCAL_PATH, "utf-8");
       for (const line of content.split("\n")) {
         const trimmed = line.trim();
         if (!trimmed || trimmed.startsWith("#") || !trimmed.includes("=")) continue;
@@ -1239,28 +1193,10 @@ function syncEnvFromDisk() {
     }
   } catch {
   }
-  const defaultKeysDir = import_path9.default.join(process.cwd(), "../API_Keys");
-  if (import_fs9.default.existsSync(defaultKeysDir)) {
-    try {
-      const files = import_fs9.default.readdirSync(defaultKeysDir);
-      if (!process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH || !import_fs9.default.existsSync(process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH)) {
-        const saFile = files.find((f) => f.endsWith(".json") && (f.includes("play") || f.includes("service") || f.includes("google")));
-        if (saFile) process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH = import_path9.default.join(defaultKeysDir, saFile);
-      }
-      if (!process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH || !import_fs9.default.existsSync(process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH)) {
-        const p12File = files.find((f) => (f.endsWith(".p12") || f.endsWith(".pfx")) && (f.includes("play") || f.includes("service") || f.includes("google")));
-        if (p12File) process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH = import_path9.default.join(defaultKeysDir, p12File);
-      }
-      if (!process.env.ANDROID_KEYSTORE_PATH || !import_fs9.default.existsSync(process.env.ANDROID_KEYSTORE_PATH)) {
-        const ksFile = files.find((f) => f.endsWith(".jks") || f.endsWith(".keystore"));
-        if (ksFile) process.env.ANDROID_KEYSTORE_PATH = import_path9.default.join(defaultKeysDir, ksFile);
-      }
-      if (!process.env.APPLE_PRIVATE_KEY_PATH || !import_fs9.default.existsSync(process.env.APPLE_PRIVATE_KEY_PATH)) {
-        const p8File = files.find((f) => f.endsWith(".p8"));
-        if (p8File) process.env.APPLE_PRIVATE_KEY_PATH = import_path9.default.join(defaultKeysDir, p8File);
-      }
-    } catch {
-    }
+  const keystore = process.env.ANDROID_KEYSTORE_PATH;
+  if (!process.env.ANDROID_KEYSTORE_BASE64 && (!keystore || !import_fs12.default.existsSync(keystore))) {
+    const found = findKeyFiles("android-keystore");
+    if (found.length === 1) process.env.ANDROID_KEYSTORE_PATH = found[0];
   }
 }
 function getMaskedCredentialsStatus(req) {
@@ -1271,19 +1207,18 @@ function getMaskedCredentialsStatus(req) {
   }
   const ghToken = process.env.GITHUB_TOKEN;
   const sa = getServiceAccount();
+  const apple = getAppleConfig();
   const appleIssuer = process.env.APPLE_ISSUER_ID;
-  const appleKeyId = process.env.APPLE_KEY_ID;
-  const hasAppleKey = Boolean(
-    process.env.APPLE_PRIVATE_KEY || process.env.APPLE_PRIVATE_KEY_PATH && import_fs9.default.existsSync(process.env.APPLE_PRIVATE_KEY_PATH)
-  );
+  const appleKeyId = apple?.keyId ?? process.env.APPLE_KEY_ID;
+  const hasAppleKey = Boolean(apple || process.env.APPLE_PRIVATE_KEY || findAppleKeyFile(appleKeyId));
   const keystorePath = process.env.ANDROID_KEYSTORE_PATH;
   const keystorePass = process.env.ANDROID_KEYSTORE_PASSWORD;
   const keyAlias = process.env.ANDROID_KEY_ALIAS;
   const hasJsonPath = Boolean(
-    process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH && import_fs9.default.existsSync(process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH)
+    process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH && import_fs12.default.existsSync(process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH)
   );
   const hasP12Path = Boolean(
-    process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH && import_fs9.default.existsSync(process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH)
+    process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH && import_fs12.default.existsSync(process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH)
   );
   const googlePlayStatus = {
     configured: Boolean(sa),
@@ -1300,15 +1235,15 @@ function getMaskedCredentialsStatus(req) {
     googlePlay: googlePlayStatus,
     "google-play": googlePlayStatus,
     apple: {
-      configured: Boolean(appleIssuer && appleKeyId && hasAppleKey),
+      configured: Boolean(apple),
       issuerIdMasked: appleIssuer ? maskString(appleIssuer, 8, 4) : void 0,
       keyId: appleKeyId,
       hasPrivateKey: hasAppleKey
     },
     keystore: {
-      configured: Boolean(keystorePath && keystorePass && keyAlias),
+      configured: getKeystoreConfig().configured,
       alias: keyAlias,
-      pathPresent: Boolean(keystorePath && import_fs9.default.existsSync(keystorePath))
+      pathPresent: Boolean(keystorePath && import_fs12.default.existsSync(keystorePath))
     },
     supabase: {
       configured: Boolean(
@@ -1563,58 +1498,226 @@ function getStorageProvider(req) {
   return new LocalStorageProvider();
 }
 
-// src/cli/client.ts
-init_store();
+// src/lib/build/store.ts
+var import_fs13 = __toESM(require("fs"));
+var import_path12 = __toESM(require("path"));
+function isValidBuildId(id) {
+  return /^[a-zA-Z0-9_-]{4,64}$/.test(id);
+}
+var BUILDS_DIR8 = import_path12.default.join(process.cwd(), ".builds");
+var JOBS_FILE = import_path12.default.join(BUILDS_DIR8, "jobs.json");
+function ensureBuildsDir8() {
+  if (!import_fs13.default.existsSync(BUILDS_DIR8)) {
+    import_fs13.default.mkdirSync(BUILDS_DIR8, { recursive: true });
+  }
+}
+function isPathContained(baseDir, targetPath) {
+  const rel = import_path12.default.relative(import_path12.default.resolve(baseDir), import_path12.default.resolve(targetPath));
+  return !rel.startsWith("..") && !import_path12.default.isAbsolute(rel) && rel !== "";
+}
+function createBuildDir(buildId) {
+  if (!isValidBuildId(buildId)) {
+    throw new Error(`Invalid buildId format: '${buildId}'`);
+  }
+  ensureBuildsDir8();
+  const dir = import_path12.default.join(BUILDS_DIR8, buildId);
+  if (!isPathContained(BUILDS_DIR8, dir)) {
+    throw new Error("Path traversal attempted");
+  }
+  if (!import_fs13.default.existsSync(dir)) {
+    import_fs13.default.mkdirSync(dir, { recursive: true });
+  }
+  return dir;
+}
+function getExistingBuildDir(buildId) {
+  if (!isValidBuildId(buildId)) {
+    return null;
+  }
+  const dir = import_path12.default.join(BUILDS_DIR8, buildId);
+  if (!isPathContained(BUILDS_DIR8, dir)) {
+    return null;
+  }
+  return import_fs13.default.existsSync(dir) ? dir : null;
+}
+function listServerBuilds(appId) {
+  ensureBuildsDir8();
+  if (!import_fs13.default.existsSync(JOBS_FILE)) {
+    return [];
+  }
+  try {
+    const content = import_fs13.default.readFileSync(JOBS_FILE, "utf-8");
+    const builds = JSON.parse(content);
+    const sorted = builds.sort((a, b) => a.startedAt < b.startedAt ? 1 : -1);
+    return appId ? sorted.filter((b) => b.appId === appId) : sorted;
+  } catch {
+    return [];
+  }
+}
+function getServerBuild(id) {
+  const builds = listServerBuilds();
+  return builds.find((b) => b.id === id) || null;
+}
+function isProcessAlive(pid) {
+  if (!pid) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function failInterruptedBuilds() {
+  for (const build of listServerBuilds()) {
+    if ((build.status === "running" || build.status === "queued") && !isProcessAlive(build.pid)) {
+      updateServerBuild(build.id, { status: "failed", errorSummary: "AppFlow was restarted during this build. Start it again." });
+    }
+  }
+}
+function saveServerBuild(build) {
+  ensureBuildsDir8();
+  const builds = listServerBuilds();
+  const idx = builds.findIndex((b) => b.id === build.id);
+  if (idx >= 0) {
+    builds[idx] = build;
+  } else {
+    builds.push(build);
+  }
+  import_fs13.default.writeFileSync(JOBS_FILE, JSON.stringify(builds, null, 2), "utf-8");
+}
+function updateServerBuild(id, patch) {
+  const build = getServerBuild(id);
+  if (!build) return null;
+  const updated = { ...build, ...patch };
+  if ((patch.status === "success" || patch.status === "failed" || patch.status === "blocked" || patch.status === "cancelled") && !updated.completedAt) {
+    updated.completedAt = (/* @__PURE__ */ new Date()).toISOString();
+    updated.durationMs = new Date(updated.completedAt).getTime() - new Date(updated.startedAt).getTime();
+  }
+  saveServerBuild(updated);
+  return updated;
+}
+var logLineIndexCache = /* @__PURE__ */ new Map();
+function appendServerLog(buildId, message, level = "info") {
+  const dir = createBuildDir(buildId);
+  const logFile = import_path12.default.join(dir, "logs.jsonl");
+  let lineCount = logLineIndexCache.get(buildId);
+  if (lineCount === void 0) {
+    lineCount = import_fs13.default.existsSync(logFile) ? import_fs13.default.readFileSync(logFile, "utf-8").split("\n").filter(Boolean).length : 0;
+  }
+  const logLine = {
+    index: lineCount,
+    timestamp: (/* @__PURE__ */ new Date()).toISOString(),
+    message,
+    level
+  };
+  logLineIndexCache.set(buildId, lineCount + 1);
+  import_fs13.default.appendFileSync(logFile, JSON.stringify(logLine) + "\n", "utf-8");
+  return logLine;
+}
+function getServerLogs(buildId, sinceIndex = 0) {
+  const dir = getExistingBuildDir(buildId);
+  if (!dir) {
+    return { lines: [], totalLines: 0 };
+  }
+  const logFile = import_path12.default.join(dir, "logs.jsonl");
+  if (!import_fs13.default.existsSync(logFile)) {
+    return { lines: [], totalLines: 0 };
+  }
+  try {
+    const raw = import_fs13.default.readFileSync(logFile, "utf-8");
+    const allLines = raw.split("\n").filter(Boolean).map((line) => {
+      try {
+        return JSON.parse(line);
+      } catch {
+        return null;
+      }
+    }).filter((item) => item !== null);
+    const filtered = allLines.filter((l) => l.index >= sinceIndex);
+    return { lines: filtered, totalLines: allLines.length };
+  } catch {
+    return { lines: [], totalLines: 0 };
+  }
+}
+function cleanBuildWorkspace(buildId) {
+  const dir = getExistingBuildDir(buildId);
+  if (!dir) return;
+  const workspaceDir = import_path12.default.join(dir, "workspace");
+  if (import_fs13.default.existsSync(workspaceDir)) {
+    try {
+      import_fs13.default.rmSync(workspaceDir, { recursive: true, force: true });
+    } catch {
+    }
+  }
+}
+function pruneOldBuildArtifacts(maxDays = 14) {
+  ensureBuildsDir8();
+  const builds = listServerBuilds();
+  const cutoffTime = Date.now() - maxDays * 24 * 60 * 60 * 1e3;
+  const workspaceCutoffTime = Date.now() - 1 * 24 * 60 * 60 * 1e3;
+  let prunedCount = 0;
+  for (const build of builds) {
+    const buildTime = new Date(build.startedAt).getTime();
+    const buildDir = getExistingBuildDir(build.id);
+    if (buildDir && buildTime < workspaceCutoffTime) {
+      cleanBuildWorkspace(build.id);
+    }
+    if (buildTime < cutoffTime && build.artifactPath && import_fs13.default.existsSync(build.artifactPath)) {
+      try {
+        import_fs13.default.unlinkSync(build.artifactPath);
+        prunedCount++;
+      } catch {
+      }
+    }
+  }
+  return prunedCount;
+}
 
 // src/lib/build/engine.ts
-var import_child_process3 = require("child_process");
-var import_fs14 = __toESM(require("fs"));
-var import_os3 = __toESM(require("os"));
-var import_path13 = __toESM(require("path"));
-init_store();
+var import_child_process7 = require("child_process");
+var import_fs18 = __toESM(require("fs"));
+var import_path16 = __toESM(require("path"));
 
 // src/lib/build/preflight.ts
-var import_child_process2 = require("child_process");
-var import_fs11 = __toESM(require("fs"));
-var import_path11 = __toESM(require("path"));
-var import_os2 = __toESM(require("os"));
+var import_child_process4 = require("child_process");
+var import_fs14 = __toESM(require("fs"));
+var import_path13 = __toESM(require("path"));
+var import_os3 = __toESM(require("os"));
 function tryExec(cmd) {
   try {
-    return (0, import_child_process2.execSync)(cmd, { encoding: "utf8", timeout: 3e3, stdio: ["ignore", "pipe", "ignore"] }).trim();
+    return (0, import_child_process4.execSync)(cmd, { encoding: "utf8", timeout: 3e3, stdio: ["ignore", "pipe", "ignore"] }).trim();
   } catch {
     return null;
   }
 }
 function detectFlutterPath() {
-  if (process.env.FLUTTER_BIN_PATH && import_fs11.default.existsSync(process.env.FLUTTER_BIN_PATH)) {
+  if (process.env.FLUTTER_BIN_PATH && import_fs14.default.existsSync(process.env.FLUTTER_BIN_PATH)) {
     return process.env.FLUTTER_BIN_PATH;
   }
-  const defaultUserPath = import_path11.default.join(import_os2.default.homedir(), "development/flutter/bin/flutter");
-  if (import_fs11.default.existsSync(defaultUserPath)) {
+  const defaultUserPath = import_path13.default.join(import_os3.default.homedir(), "development/flutter/bin/flutter");
+  if (import_fs14.default.existsSync(defaultUserPath)) {
     return defaultUserPath;
   }
   const whichResult = tryExec("which flutter");
-  if (whichResult && import_fs11.default.existsSync(whichResult)) {
+  if (whichResult && import_fs14.default.existsSync(whichResult)) {
     return whichResult;
   }
   return null;
 }
 function detectAndroidSdkPath() {
-  if (process.env.ANDROID_HOME && import_fs11.default.existsSync(process.env.ANDROID_HOME)) {
+  if (process.env.ANDROID_HOME && import_fs14.default.existsSync(process.env.ANDROID_HOME)) {
     return process.env.ANDROID_HOME;
   }
-  if (process.env.ANDROID_SDK_ROOT && import_fs11.default.existsSync(process.env.ANDROID_SDK_ROOT)) {
+  if (process.env.ANDROID_SDK_ROOT && import_fs14.default.existsSync(process.env.ANDROID_SDK_ROOT)) {
     return process.env.ANDROID_SDK_ROOT;
   }
-  const defaultMacPath = import_path11.default.join(import_os2.default.homedir(), "Library/Android/sdk");
-  if (import_fs11.default.existsSync(defaultMacPath)) {
+  const defaultMacPath = import_path13.default.join(import_os3.default.homedir(), "Library/Android/sdk");
+  if (import_fs14.default.existsSync(defaultMacPath)) {
     return defaultMacPath;
   }
   return null;
 }
 function detectXcode() {
   const devPath = tryExec("xcode-select -p");
-  if (!devPath || !import_fs11.default.existsSync(devPath)) {
+  if (!devPath || !import_fs14.default.existsSync(devPath)) {
     return { path: null, version: null, installed: false };
   }
   const ver = tryExec("xcodebuild -version");
@@ -1623,17 +1726,17 @@ function detectXcode() {
 }
 function detectCocoaPods() {
   const whichPod = tryExec("which pod");
-  if (whichPod && import_fs11.default.existsSync(whichPod)) {
+  if (whichPod && import_fs14.default.existsSync(whichPod)) {
     const ver = tryExec("pod --version");
     return { path: whichPod, version: ver || null, installed: true };
   }
   const candidatePaths = [
     "/usr/local/bin/pod",
     "/opt/homebrew/bin/pod",
-    import_path11.default.join(import_os2.default.homedir(), ".local/bin/pod")
+    import_path13.default.join(import_os3.default.homedir(), ".local/bin/pod")
   ];
   for (const p of candidatePaths) {
-    if (import_fs11.default.existsSync(p)) {
+    if (import_fs14.default.existsSync(p)) {
       const ver = tryExec(`"${p}" --version`);
       return { path: p, version: ver || null, installed: true };
     }
@@ -1653,14 +1756,14 @@ function detectIosSigningIdentities() {
   return { count: identities.length, identities, hasDistribution };
 }
 function detectJavaHome() {
-  if (process.env.JAVA_HOME && import_fs11.default.existsSync(process.env.JAVA_HOME)) {
-    const v = tryExec(`"${import_path11.default.join(process.env.JAVA_HOME, "bin/java")}" -version 2>&1 | head -1`);
+  if (process.env.JAVA_HOME && import_fs14.default.existsSync(process.env.JAVA_HOME)) {
+    const v = tryExec(`"${import_path13.default.join(process.env.JAVA_HOME, "bin/java")}" -version 2>&1 | head -1`);
     const valid = Boolean(v && !v.includes("Unable to locate"));
     return { path: process.env.JAVA_HOME, version: valid ? v : null, installed: valid };
   }
   const macJavaHome = tryExec("/usr/libexec/java_home 2>/dev/null");
-  if (macJavaHome && import_fs11.default.existsSync(macJavaHome)) {
-    const v = tryExec(`"${import_path11.default.join(macJavaHome, "bin/java")}" -version 2>&1 | head -1`);
+  if (macJavaHome && import_fs14.default.existsSync(macJavaHome)) {
+    const v = tryExec(`"${import_path13.default.join(macJavaHome, "bin/java")}" -version 2>&1 | head -1`);
     const valid = Boolean(v && !v.includes("Unable to locate"));
     return { path: macJavaHome, version: valid ? v : null, installed: valid };
   }
@@ -1671,15 +1774,15 @@ function detectJavaHome() {
     if (valid) return { path: whichJava, version: v, installed: true };
   }
   const candidateDirs = [
-    import_path11.default.join(import_os2.default.homedir(), "development/jdk-17/Contents/Home"),
-    import_path11.default.join(import_os2.default.homedir(), "development/jdk-17"),
+    import_path13.default.join(import_os3.default.homedir(), "development/jdk-17/Contents/Home"),
+    import_path13.default.join(import_os3.default.homedir(), "development/jdk-17"),
     "/Library/Java/JavaVirtualMachines/temurin-17.jdk/Contents/Home",
     "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home",
     "/opt/homebrew/opt/openjdk@17"
   ];
   for (const dir of candidateDirs) {
-    const binJava = import_path11.default.join(dir, "bin/java");
-    if (import_fs11.default.existsSync(binJava)) {
+    const binJava = import_path13.default.join(dir, "bin/java");
+    if (import_fs14.default.existsSync(binJava)) {
       const v = tryExec(`"${binJava}" -version 2>&1 | head -1`);
       const valid = Boolean(v && !v.includes("Unable to locate"));
       if (valid) return { path: dir, version: v, installed: true };
@@ -1782,118 +1885,313 @@ function inspectSystemToolchain() {
   };
 }
 
-// src/lib/build/signing.ts
-var import_fs12 = __toESM(require("fs"));
-var import_path12 = __toESM(require("path"));
-function getKeystoreConfig() {
-  const storePath = process.env.ANDROID_KEYSTORE_PATH;
-  const storeBase64 = process.env.ANDROID_KEYSTORE_BASE64;
-  const storePassword = process.env.ANDROID_KEYSTORE_PASSWORD;
-  const keyAlias = process.env.ANDROID_KEY_ALIAS;
-  const keyPassword = process.env.ANDROID_KEY_PASSWORD || storePassword;
-  const hasKeystore = Boolean(
-    storePath && import_fs12.default.existsSync(storePath) || storeBase64
-  );
-  const configured = Boolean(hasKeystore && storePassword && keyAlias);
-  return {
-    configured,
-    storeFilePath: storePath,
-    storePassword,
-    keyAlias,
-    keyPassword
-  };
+// src/lib/build/workspace.ts
+var import_fs15 = __toESM(require("fs"));
+var import_path14 = __toESM(require("path"));
+var import_child_process5 = require("child_process");
+
+// src/lib/project/layout.ts
+var IGNORED = /* @__PURE__ */ new Set([
+  "node_modules",
+  "pods",
+  "build",
+  ".dart_tool",
+  ".git",
+  "vendor",
+  "deriveddata",
+  ".gradle",
+  ".symlinks"
+]);
+var SECONDARY = /(^|\/)(examples?|samples?|tests?|templates?|fixtures|demos?)(\/|$)/i;
+var dirname = (p) => p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "";
+var basename = (p) => p.slice(p.lastIndexOf("/") + 1);
+var joinPath = (...parts) => parts.filter(Boolean).join("/");
+var isInside = (path18, dir) => dir === "" || path18 === dir || path18.startsWith(`${dir}/`);
+function byRelevance(a, b) {
+  const depth = (p) => p ? p.split("/").length : 0;
+  return Number(SECONDARY.test(a)) - Number(SECONDARY.test(b)) || depth(a) - depth(b) || a.localeCompare(b);
 }
-function injectWorkspaceSigningConfig(workspaceDir) {
-  const config = getKeystoreConfig();
-  if (!config.configured) {
-    return { injected: false, cleanup: () => {
-    } };
-  }
-  const androidDir = import_path12.default.join(workspaceDir, "android");
-  if (!import_fs12.default.existsSync(androidDir)) {
-    return { injected: false, cleanup: () => {
-    } };
-  }
-  const keyPropsFile = import_path12.default.join(androidDir, "key.properties");
-  let temporaryKeystorePath = null;
-  let finalStorePath = config.storeFilePath;
-  if (!finalStorePath && process.env.ANDROID_KEYSTORE_BASE64) {
-    temporaryKeystorePath = import_path12.default.join(androidDir, "release-upload.jks");
-    import_fs12.default.writeFileSync(
-      temporaryKeystorePath,
-      Buffer.from(process.env.ANDROID_KEYSTORE_BASE64, "base64"),
-      { mode: 384 }
-    );
-    finalStorePath = temporaryKeystorePath;
-  }
-  if (!finalStorePath) {
-    return { injected: false, cleanup: () => {
-    } };
-  }
-  const keyPropsContent = [
-    `storeFile=${finalStorePath}`,
-    `storePassword=${config.storePassword}`,
-    `keyAlias=${config.keyAlias}`,
-    `keyPassword=${config.keyPassword}`
-  ].join("\n");
-  import_fs12.default.writeFileSync(keyPropsFile, keyPropsContent, {
-    encoding: "utf-8",
-    mode: 384
-  });
-  const cleanup = () => {
-    try {
-      if (import_fs12.default.existsSync(keyPropsFile)) {
-        import_fs12.default.unlinkSync(keyPropsFile);
-      }
-      if (temporaryKeystorePath && import_fs12.default.existsSync(temporaryKeystorePath)) {
-        import_fs12.default.unlinkSync(temporaryKeystorePath);
-      }
-    } catch {
-    }
-  };
-  return { injected: true, cleanup };
+function appsOnly(dirs) {
+  const sorted = [...new Set(dirs)].sort(byRelevance);
+  const primary = sorted.filter((d) => !SECONDARY.test(d));
+  return primary.length > 0 ? primary : sorted;
 }
-function sweepStaleSigningFiles(baseDir = import_path12.default.join(process.cwd(), ".builds")) {
-  if (!import_fs12.default.existsSync(baseDir)) return 0;
-  let cleanedCount = 0;
+async function filterByText(paths, read, test) {
+  const texts = await Promise.all(paths.map(read));
+  return paths.filter((_, i) => test(texts[i] ?? ""));
+}
+function isAndroidApp(gradle) {
+  return gradle.split("\n").filter((line) => !/apply\s*\(?\s*false/.test(line)).some((line) => /com\.android\.application|android[.-]?application\b|^\s*applicationId\b/i.test(line));
+}
+function isJsMobileApp(text) {
   try {
-    const entries = import_fs12.default.readdirSync(baseDir, { withFileTypes: true });
-    for (const entry of entries) {
-      if (entry.isDirectory()) {
-        const workspaceAndroid = import_path12.default.join(baseDir, entry.name, "workspace", "android");
-        if (import_fs12.default.existsSync(workspaceAndroid)) {
-          const keyProps = import_path12.default.join(workspaceAndroid, "key.properties");
-          const tempJks = import_path12.default.join(workspaceAndroid, "release-upload.jks");
-          if (import_fs12.default.existsSync(keyProps)) {
-            try {
-              import_fs12.default.unlinkSync(keyProps);
-              cleanedCount++;
-            } catch {
-            }
-          }
-          if (import_fs12.default.existsSync(tempJks)) {
-            try {
-              import_fs12.default.unlinkSync(tempJks);
-              cleanedCount++;
-            } catch {
-            }
-          }
-        }
+    const pkg = JSON.parse(text);
+    const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+    return Boolean(deps["react-native"] || deps["@capacitor/core"]);
+  } catch {
+    return false;
+  }
+}
+function toAndroid(buildFile, files) {
+  const moduleDir = dirname(buildFile);
+  let gradleRoot = moduleDir;
+  while (gradleRoot && !files.has(joinPath(gradleRoot, "settings.gradle")) && !files.has(joinPath(gradleRoot, "settings.gradle.kts"))) {
+    gradleRoot = dirname(gradleRoot);
+  }
+  const atRoot = files.has("settings.gradle") || files.has("settings.gradle.kts");
+  if (!gradleRoot && !atRoot) gradleRoot = dirname(moduleDir);
+  const manifest = joinPath(moduleDir, "src/main/AndroidManifest.xml");
+  return { gradleRoot, moduleDir, buildFile, manifest: files.has(manifest) ? manifest : void 0 };
+}
+function toIos(xcodeproj, pbxproj, paths, files) {
+  const dir = dirname(xcodeproj);
+  const workspaces = paths.filter((p) => p.endsWith(".xcworkspace/contents.xcworkspacedata") && !p.includes(".xcodeproj/")).map(dirname).filter((w) => dirname(w) === dir);
+  const name = basename(xcodeproj).replace(".xcodeproj", "");
+  const podfile = joinPath(dir, "Podfile");
+  const plists = [...pbxproj.matchAll(/INFOPLIST_FILE\s*=\s*"?([^";]+)"?;/g)].map((m) => joinPath(dir, m[1].trim().replace(/^\$[({](SRCROOT|PROJECT_DIR)[)}]\//, ""))).filter((p) => files.has(p));
+  return {
+    dir,
+    xcodeproj,
+    workspace: workspaces.find((w) => basename(w) === `${name}.xcworkspace`) ?? workspaces[0],
+    podfile: files.has(podfile) ? podfile : void 0,
+    infoPlist: plists.find((p) => !/tests?|extension|widget/i.test(p.slice(dir.length))) ?? plists[0],
+    generatesInfoPlist: /GENERATE_INFOPLIST_FILE\s*=\s*YES/.test(pbxproj)
+  };
+}
+async function detectProjectLayout(allPaths, read, projectPath) {
+  const paths = allPaths.filter((p) => !p.toLowerCase().split("/").slice(0, -1).some((s) => IGNORED.has(s)));
+  const files = new Set(paths);
+  const named = (...names) => paths.filter((p) => names.includes(basename(p)));
+  const [flutterFiles, jsFiles, gradleFiles] = await Promise.all([
+    filterByText(named("pubspec.yaml"), read, (t) => /sdk:\s*flutter/.test(t)),
+    filterByText(named("package.json"), read, isJsMobileApp),
+    filterByText(named("build.gradle", "build.gradle.kts"), read, isAndroidApp)
+  ]);
+  const pbxprojs = paths.filter(
+    (p) => p.endsWith(".xcodeproj/project.pbxproj") && !/(^|\/)macos\//i.test(p)
+  );
+  const pbxTexts = new Map(
+    await Promise.all(pbxprojs.map(async (p) => [dirname(p), await read(p) ?? ""]))
+  );
+  const xcodeprojs = [...pbxTexts.keys()].filter((p) => /iphoneos|IPHONEOS_DEPLOYMENT_TARGET/.test(pbxTexts.get(p))).sort(byRelevance);
+  const androidAll = gradleFiles.map((f) => toAndroid(f, files)).sort((a, b) => byRelevance(a.moduleDir, b.moduleDir));
+  const flutterRoots = appsOnly(
+    flutterFiles.map(dirname).filter(
+      (d) => files.has(joinPath(d, "lib/main.dart")) || androidAll.some((a) => isInside(a.gradleRoot, joinPath(d, "android"))) || xcodeprojs.some((x) => isInside(x, joinPath(d, "ios")))
+    )
+  );
+  const jsRoots = appsOnly(jsFiles.map(dirname));
+  let framework;
+  let roots;
+  if (flutterRoots.length > 0) {
+    framework = "flutter";
+    roots = flutterRoots;
+  } else if (jsRoots.length > 0) {
+    framework = "react-native";
+    roots = jsRoots;
+  } else {
+    framework = androidAll.length && xcodeprojs.length ? "native" : androidAll.length ? "native-android" : xcodeprojs.length ? "native-ios" : "unknown";
+    roots = [""];
+  }
+  const root = projectPath !== void 0 && roots.includes(projectPath) ? projectPath : roots[0];
+  const otherRoots = roots.filter((r) => r !== root && r !== "");
+  const pick = (items, dirOf) => items.find((i) => isInside(dirOf(i), root)) ?? items.find((i) => !otherRoots.some((r) => isInside(dirOf(i), r)));
+  const android = pick(androidAll, (a) => a.moduleDir);
+  const xcodeproj = pick(xcodeprojs, dirname);
+  return {
+    framework,
+    root,
+    roots,
+    android,
+    ios: xcodeproj ? toIos(xcodeproj, pbxTexts.get(xcodeproj), paths, files) : void 0
+  };
+}
+
+// src/lib/build/workspace.ts
+function listWorkspaceFiles(workspaceDir) {
+  return (0, import_child_process5.execFileSync)("git", ["ls-files", "-z"], { cwd: workspaceDir, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }).split("\0").filter(Boolean);
+}
+var detect = (workspaceDir, files, projectPath) => detectProjectLayout(
+  files,
+  async (p) => {
+    try {
+      return import_fs15.default.readFileSync(import_path14.default.join(workspaceDir, p), "utf8");
+    } catch {
+      return null;
+    }
+  },
+  projectPath
+);
+async function prepareWorkspace(workspaceDir, projectPath) {
+  let files = listWorkspaceFiles(workspaceDir);
+  let layout = await detect(workspaceDir, files, projectPath);
+  const moved = [];
+  if (layout.framework === "flutter") {
+    const platforms = { android: layout.android?.gradleRoot, ios: layout.ios?.dir };
+    for (const [name, from] of Object.entries(platforms)) {
+      const to = joinPath(layout.root, name);
+      if (!from || from === to || isInside(layout.root, from) || import_fs15.default.existsSync(import_path14.default.join(workspaceDir, to))) continue;
+      import_fs15.default.renameSync(import_path14.default.join(workspaceDir, from), import_path14.default.join(workspaceDir, to));
+      files = files.map((f) => isInside(f, from) ? to + f.slice(from.length) : f);
+      moved.push(`${from}/ \u2192 ${to}/`);
+    }
+    if (moved.length > 0) layout = await detect(workspaceDir, files, layout.root);
+  }
+  const placements = [
+    ["google-services.json", layout.android?.moduleDir],
+    ["GoogleService-Info.plist", layout.ios?.infoPlist && import_path14.default.posix.dirname(layout.ios.infoPlist)]
+  ];
+  for (const [name, dir] of placements) {
+    if (dir === void 0) continue;
+    const found = files.filter((f) => import_path14.default.posix.basename(f) === name);
+    if (found.length !== 1 || isInside(found[0], dir === "." ? "" : dir)) continue;
+    import_fs15.default.copyFileSync(import_path14.default.join(workspaceDir, found[0]), import_path14.default.join(workspaceDir, dir, name));
+    moved.push(`${found[0]} \u2192 ${joinPath(dir, name)}`);
+  }
+  return { layout, moved };
+}
+function findBuildOutputs(workspaceDir, ext, since) {
+  const found = [];
+  const walk = (dir) => {
+    for (const entry of import_fs15.default.readdirSync(dir, { withFileTypes: true })) {
+      const full = import_path14.default.join(dir, entry.name);
+      if (entry.name.endsWith(ext) && entry.isDirectory() === (ext === ".app")) {
+        const mtime = import_fs15.default.statSync(full).mtimeMs;
+        if (mtime >= since && !/androidTest|-unaligned/i.test(entry.name)) found.push({ file: full, mtime });
+      } else if (entry.isDirectory() && !/^(node_modules|Pods|\.git|intermediates|\.gradle|\.dart_tool)$/.test(entry.name)) {
+        walk(full);
       }
     }
-  } catch (err) {
-    console.error("[signing] Startup sweep error:", err);
+  };
+  walk(workspaceDir);
+  const inOutputs = (f) => Number(/\/outputs\/|iphoneos/.test(f));
+  found.sort((a, b) => inOutputs(b.file) - inOutputs(a.file) || b.mtime - a.mtime);
+  return found.map((f) => f.file);
+}
+
+// src/lib/build/ios-package.ts
+var import_fs16 = __toESM(require("fs"));
+var import_os4 = __toESM(require("os"));
+var import_path15 = __toESM(require("path"));
+var import_crypto5 = __toESM(require("crypto"));
+var import_child_process6 = require("child_process");
+var import_util2 = require("util");
+var exec = (0, import_util2.promisify)(import_child_process6.execFile);
+var run2 = async (cmd, args, cwd) => (await exec(cmd, args, { cwd, timeout: 18e4, maxBuffer: 64 * 1024 * 1024 })).stdout;
+var readPlist = async (file, key, format = "raw") => {
+  try {
+    return (await run2("plutil", ["-extract", key, format, "-o", "-", file])).trim();
+  } catch {
+    return void 0;
   }
-  return cleanedCount;
+};
+function profileMatches(appIdentifier, bundleId) {
+  const pattern = appIdentifier.slice(appIdentifier.indexOf(".") + 1);
+  return pattern === bundleId || pattern.endsWith("*") && bundleId.startsWith(pattern.slice(0, -1));
+}
+async function readProfile(file, tempDir) {
+  try {
+    const plist = import_path15.default.join(tempDir, `${import_crypto5.default.randomUUID()}.plist`);
+    await run2("security", ["cms", "-D", "-i", file, "-o", plist]);
+    const certificates = [];
+    for (let i = 0; ; i++) {
+      const der = await readPlist(plist, `DeveloperCertificates.${i}`);
+      if (!der) break;
+      certificates.push(new import_crypto5.default.X509Certificate(Buffer.from(der, "base64")).fingerprint.replace(/:/g, ""));
+    }
+    const restricted = await readPlist(plist, "ProvisionedDevices", "xml1") || await readPlist(plist, "ProvisionsAllDevices") === "true" || await readPlist(plist, "Entitlements.get-task-allow") === "true";
+    return {
+      file,
+      plist,
+      name: await readPlist(plist, "Name") ?? import_path15.default.basename(file),
+      appIdentifier: await readPlist(plist, "Entitlements.application-identifier") ?? "",
+      expires: Date.parse(await readPlist(plist, "ExpirationDate") ?? ""),
+      isAppStore: !restricted,
+      certificates
+    };
+  } catch {
+    return null;
+  }
+}
+async function signingIdentities() {
+  const keychain = import_path15.default.join(process.env.HOME || import_os4.default.homedir(), "Library/Keychains/appflow.keychain-db");
+  if (import_fs16.default.existsSync(keychain)) {
+    await run2("security", ["unlock-keychain", "-p", process.env.APPFLOW_KEYCHAIN_PASSWORD || "appflow_ci_secret", keychain]).catch(() => {
+    });
+  }
+  const output = await run2("security", ["find-identity", "-v", "-p", "codesigning"]);
+  return [...output.matchAll(/^\s*\d+\)\s+([0-9A-F]{40})/gm)].map((m) => m[1]);
+}
+var children = (dir, ext) => import_fs16.default.existsSync(dir) ? import_fs16.default.readdirSync(dir).filter((f) => ext.test(f)).map((f) => import_path15.default.join(dir, f)) : [];
+async function packageIosApp(params) {
+  const { appPath, destPath, buildDir, log } = params;
+  const payload = import_path15.default.join(buildDir, "Payload");
+  const tempDir = import_fs16.default.mkdtempSync(import_path15.default.join(buildDir, "ios-sign-"));
+  import_fs16.default.rmSync(payload, { recursive: true, force: true });
+  import_fs16.default.mkdirSync(payload);
+  try {
+    const app = import_path15.default.join(payload, import_path15.default.basename(appPath));
+    import_fs16.default.cpSync(appPath, app, { recursive: true, verbatimSymlinks: true });
+    const extensions = children(import_path15.default.join(app, "PlugIns"), /\.appex$/);
+    const bundles = [...extensions, app];
+    for (const bundle of bundles) {
+      const plist = import_path15.default.join(bundle, "Info.plist");
+      await run2("plutil", ["-replace", "CFBundleShortVersionString", "-string", params.version.replace(/^v/, ""), plist]);
+      await run2("plutil", ["-replace", "CFBundleVersion", "-string", String(params.buildNumber), plist]);
+    }
+    const bundleId = await readPlist(import_path15.default.join(app, "Info.plist"), "CFBundleIdentifier");
+    if (!bundleId) throw new Error("The compiled app has no bundle identifier.");
+    if (params.sign) {
+      const identities = await signingIdentities();
+      const profiles = (await Promise.all(findKeyFiles("ios-profile").map((f) => readProfile(f, tempDir)))).filter(
+        (p) => p !== null
+      );
+      for (const bundle of bundles) {
+        const id = await readPlist(import_path15.default.join(bundle, "Info.plist"), "CFBundleIdentifier") ?? bundleId;
+        const matching = profiles.filter((p) => profileMatches(p.appIdentifier, id));
+        const usable = matching.filter((p) => p.isAppStore && p.expires > Date.now()).sort((a, b) => Number(a.appIdentifier.endsWith("*")) - Number(b.appIdentifier.endsWith("*")) || b.expires - a.expires);
+        if (usable.length === 0) {
+          const why = matching.length === 0 ? "none was found" : matching.some((p) => p.isAppStore) ? "the one found has expired" : "the one found is for development or ad hoc, not the App Store";
+          throw new Error(
+            `No App Store provisioning profile for '${id}': ${why}. Download one from developer.apple.com/account/resources/profiles and add it on the Credentials page.`
+          );
+        }
+        const profile = usable.find((p) => p.certificates.some((c) => identities.includes(c)));
+        if (!profile) {
+          throw new Error(
+            `The signing certificate for profile '${usable[0].name}' is not in this Mac's keychain. Import its distribution certificate (.p12), or create a profile that uses a certificate you have.`
+          );
+        }
+        const identity = profile.certificates.find((c) => identities.includes(c));
+        import_fs16.default.copyFileSync(profile.file, import_path15.default.join(bundle, "embedded.mobileprovision"));
+        const entitlements = import_path15.default.join(tempDir, `${import_crypto5.default.randomUUID()}.entitlements`);
+        await run2("plutil", ["-extract", "Entitlements", "xml1", "-o", entitlements, profile.plist]);
+        const team = profile.appIdentifier.slice(0, profile.appIdentifier.indexOf("."));
+        await run2("plutil", ["-replace", "application-identifier", "-string", `${team}.${id}`, entitlements]);
+        for (const framework of children(import_path15.default.join(bundle, "Frameworks"), /\.(framework|dylib)$/)) {
+          await run2("codesign", ["-f", "-s", identity, "--timestamp", framework]);
+        }
+        await run2("codesign", ["-f", "-s", identity, "--entitlements", entitlements, "--generate-entitlement-der", "--timestamp", bundle]);
+        log(`   [SIGNING]: Signed ${id} with profile '${profile.name}'.`);
+      }
+      await run2("codesign", ["--verify", "--deep", "--strict", app]);
+    }
+    import_fs16.default.rmSync(destPath, { force: true });
+    await run2("/usr/bin/zip", ["-q", "-r", "-y", destPath, "Payload"], buildDir);
+    return { bundleId };
+  } finally {
+    import_fs16.default.rmSync(payload, { recursive: true, force: true });
+    import_fs16.default.rmSync(tempDir, { recursive: true, force: true });
+  }
 }
 
 // src/lib/build/validate.ts
-var import_fs13 = __toESM(require("fs"));
+var import_fs17 = __toESM(require("fs"));
 function validateBuildArtifact(filePath) {
-  if (!filePath || !import_fs13.default.existsSync(filePath)) {
+  if (!filePath || !import_fs17.default.existsSync(filePath)) {
     return { valid: false, format: "unknown", sizeBytes: 0, error: "Artifact file does not exist" };
   }
-  const stat = import_fs13.default.statSync(filePath);
+  const stat = import_fs17.default.statSync(filePath);
   if (stat.size < 1024) {
     return {
       valid: false,
@@ -1902,12 +2200,12 @@ function validateBuildArtifact(filePath) {
       error: `Artifact file is too small (${stat.size} bytes). Expected complete binary package.`
     };
   }
-  const fd = import_fs13.default.openSync(filePath, "r");
+  const fd = import_fs17.default.openSync(filePath, "r");
   const headerBuf = Buffer.alloc(4);
-  import_fs13.default.readSync(fd, headerBuf, 0, 4, 0);
+  import_fs17.default.readSync(fd, headerBuf, 0, 4, 0);
   const isZip = headerBuf[0] === 80 && headerBuf[1] === 75 && headerBuf[2] === 3 && headerBuf[3] === 4;
   if (!isZip) {
-    import_fs13.default.closeSync(fd);
+    import_fs17.default.closeSync(fd);
     return {
       valid: false,
       format: "unknown",
@@ -1917,11 +2215,11 @@ function validateBuildArtifact(filePath) {
   }
   const sampleSize = Math.min(stat.size, 65536);
   const headBuf = Buffer.alloc(sampleSize);
-  import_fs13.default.readSync(fd, headBuf, 0, sampleSize, 0);
+  import_fs17.default.readSync(fd, headBuf, 0, sampleSize, 0);
   const tailBuf = Buffer.alloc(sampleSize);
   const tailOffset = Math.max(0, stat.size - sampleSize);
-  import_fs13.default.readSync(fd, tailBuf, 0, sampleSize, tailOffset);
-  import_fs13.default.closeSync(fd);
+  import_fs17.default.readSync(fd, tailBuf, 0, sampleSize, tailOffset);
+  import_fs17.default.closeSync(fd);
   const combined = Buffer.concat([headBuf, tailBuf]).toString("latin1");
   const isAab = filePath.endsWith(".aab") || combined.includes("BundleConfig.pb") || combined.includes("base/manifest/AndroidManifest.xml");
   const isApk = filePath.endsWith(".apk") || combined.includes("AndroidManifest.xml") || combined.includes("classes.dex");
@@ -1961,7 +2259,8 @@ function validateBuildArtifact(filePath) {
 }
 
 // src/lib/build/engine.ts
-sweepStaleSigningFiles();
+failInterruptedBuilds();
+if (!listServerBuilds().some((b) => b.status === "running")) sweepStaleSigningFiles();
 var activeProcesses = /* @__PURE__ */ new Map();
 var buildQueue = [];
 var isWorkerBusy = false;
@@ -2013,91 +2312,70 @@ function getSanitizedBuildEnv() {
   const { path: javaPath } = detectJavaHome();
   if (javaPath) {
     env.JAVA_HOME = javaPath;
-    env.PATH = `${import_path13.default.join(javaPath, "bin")}:${env.PATH || ""}`;
+    env.PATH = `${import_path16.default.join(javaPath, "bin")}:${env.PATH || ""}`;
   }
   return env;
 }
-function findNativeBuildArtifact(workspaceDir, mode, platform = "android") {
-  if (platform === "ios") {
-    const candidatePaths2 = [
-      import_path13.default.join(workspaceDir, "build/ios/iphoneos/Runner.app"),
-      import_path13.default.join(workspaceDir, "build/ios/archive/Runner.xcarchive"),
-      import_path13.default.join(workspaceDir, "ios/build/Runner.app")
-    ];
-    const ipaDir = import_path13.default.join(workspaceDir, "build/ios/ipa");
-    if (import_fs14.default.existsSync(ipaDir)) {
-      try {
-        const files = import_fs14.default.readdirSync(ipaDir);
-        const ipaFile = files.find((f) => f.endsWith(".ipa"));
-        if (ipaFile) return import_path13.default.join(ipaDir, ipaFile);
-      } catch {
+var BuildCancelledError = class extends Error {
+};
+var isCancelled = (buildId) => getServerBuild(buildId)?.status === "cancelled";
+function runStep(buildId, command, args, options) {
+  if (isCancelled(buildId)) return Promise.reject(new BuildCancelledError());
+  return new Promise((resolve, reject) => {
+    const proc = (0, import_child_process7.spawn)(command, args, {
+      cwd: options.cwd,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: options.env,
+      detached: true
+    });
+    activeProcesses.set(buildId, proc);
+    let cause = "";
+    let previous = "";
+    const forward = (level) => (data) => {
+      for (const raw of data.toString().split("\n").filter(Boolean)) {
+        const line = options.secret ? raw.replaceAll(options.secret, "***") : raw;
+        if (/(^|\s)(error|fatal|e)( \([^)]*\))?: /i.test(line) || /What went wrong:/.test(previous)) cause = line.trim().slice(0, 300);
+        previous = line;
+        appendServerLog(buildId, `   ${line}`, level);
       }
-    }
-    for (const p of candidatePaths2) {
-      if (import_fs14.default.existsSync(p)) return p;
-    }
-    const buildOutputs2 = import_path13.default.join(workspaceDir, "build");
-    if (import_fs14.default.existsSync(buildOutputs2)) {
-      const queue = [buildOutputs2];
-      while (queue.length > 0) {
-        const current = queue.shift();
-        try {
-          const entries = import_fs14.default.readdirSync(current, { withFileTypes: true });
-          for (const entry of entries) {
-            const full = import_path13.default.join(current, entry.name);
-            if (entry.isFile() && entry.name.endsWith(".ipa")) {
-              return full;
-            }
-            if (entry.isDirectory()) {
-              if (entry.name.endsWith(".app") && !entry.name.includes("intermediate")) {
-                return full;
-              }
-              if (!entry.name.includes("intermediates") && !entry.name.includes("Pods")) {
-                queue.push(full);
-              }
-            }
-          }
-        } catch {
-        }
-      }
-    }
-    return null;
-  }
-  const isAab = mode === "release-aab";
-  const candidatePaths = isAab ? [
-    import_path13.default.join(workspaceDir, "build/app/outputs/bundle/release/app-release.aab"),
-    import_path13.default.join(workspaceDir, "build/app/outputs/bundle/release/app.aab"),
-    import_path13.default.join(workspaceDir, "android/app/build/outputs/bundle/release/app-release.aab"),
-    import_path13.default.join(workspaceDir, "android/app/build/outputs/bundle/release/app.aab")
-  ] : [
-    import_path13.default.join(workspaceDir, "build/app/outputs/flutter-apk/app-release.apk"),
-    import_path13.default.join(workspaceDir, "build/app/outputs/apk/release/app-release.apk"),
-    import_path13.default.join(workspaceDir, "android/app/build/outputs/apk/release/app-release.apk")
+    };
+    proc.stdout?.on("data", forward("info"));
+    proc.stderr?.on("data", forward("warn"));
+    proc.on("close", (code) => {
+      activeProcesses.delete(buildId);
+      if (isCancelled(buildId)) reject(new BuildCancelledError());
+      else if (code === 0) resolve();
+      else reject(new Error(cause ? `${options.failure}: ${cause}` : `${options.failure} (exit code ${code})`));
+    });
+    proc.on("error", (err) => {
+      activeProcesses.delete(buildId);
+      reject(err);
+    });
+  });
+}
+async function installJsDependencies(buildId, workspaceDir, appDir, env) {
+  const managers = [
+    ["pnpm-lock.yaml", "pnpm", ["install", "--frozen-lockfile"]],
+    ["yarn.lock", "yarn", ["install"]],
+    ["package-lock.json", "npm", ["ci"]]
   ];
-  for (const p of candidatePaths) {
-    if (import_fs14.default.existsSync(p)) return p;
-  }
-  const buildOutputs = import_path13.default.join(workspaceDir, "build");
-  if (import_fs14.default.existsSync(buildOutputs)) {
-    const ext = isAab ? ".aab" : ".apk";
-    const queue = [buildOutputs];
-    while (queue.length > 0) {
-      const current = queue.shift();
-      try {
-        const entries = import_fs14.default.readdirSync(current, { withFileTypes: true });
-        for (const entry of entries) {
-          const full = import_path13.default.join(current, entry.name);
-          if (entry.isDirectory() && !entry.name.includes("intermediates")) {
-            queue.push(full);
-          } else if (entry.isFile() && entry.name.endsWith(ext) && !entry.name.includes("intermediate")) {
-            return full;
-          }
-        }
-      } catch {
-      }
+  for (let dir = appDir; ; dir = import_path16.default.dirname(dir)) {
+    const match = managers.find(([lockfile]) => import_fs18.default.existsSync(import_path16.default.join(dir, lockfile)));
+    if (match || dir === workspaceDir) {
+      const [, command, args] = match ?? ["", "npm", ["install"]];
+      const cwd = match ? dir : appDir;
+      appendServerLog(buildId, `   Executing '${command} ${args.join(" ")}'...`, "info");
+      return runStep(buildId, command, args, { cwd, env, failure: `${command} install failed` });
     }
   }
-  return null;
+}
+function pickScheme(container, cwd, projectName) {
+  const output = (0, import_child_process7.execFileSync)("xcodebuild", ["-list", "-json", ...container], { cwd, encoding: "utf8", timeout: 18e4 });
+  const info = JSON.parse(output.slice(output.indexOf("{")));
+  const schemes = (info.workspace ?? info.project)?.schemes ?? [];
+  const scheme = schemes.includes(projectName) ? projectName : schemes.find((s) => !/tests?$|^Pods|extension|widget/i.test(s));
+  if (!scheme) throw new Error("The Xcode project has no app scheme. Open it in Xcode and share its scheme.");
+  return scheme;
 }
 async function processQueue() {
   if (isWorkerBusy || buildQueue.length === 0) {
@@ -2119,7 +2397,7 @@ async function executeBuildPipeline(buildId, params) {
   const branch = params.branch || "main";
   const buildMode = params.buildMode || "release-aab";
   const buildDir = createBuildDir(buildId);
-  const workspaceDir = import_path13.default.join(buildDir, "workspace");
+  const workspaceDir = import_path16.default.join(buildDir, "workspace");
   const startTime = Date.now();
   let signingCleanup = () => {
   };
@@ -2143,123 +2421,68 @@ async function executeBuildPipeline(buildId, params) {
       }
     }
     appendServerLog(buildId, `[2/6] \u{1F4E5} Cloning repository ${params.repositoryId} [branch: ${branch}]...`, "step");
-    if (import_fs14.default.existsSync(workspaceDir)) {
-      import_fs14.default.rmSync(workspaceDir, { recursive: true, force: true });
+    if (import_fs18.default.existsSync(workspaceDir)) {
+      import_fs18.default.rmSync(workspaceDir, { recursive: true, force: true });
     }
-    import_fs14.default.mkdirSync(workspaceDir, { recursive: true });
+    import_fs18.default.mkdirSync(workspaceDir, { recursive: true });
     const token = process.env.GITHUB_TOKEN;
     if (!token) {
       throw new Error("GitHub PAT not configured on server host (.env.local missing GITHUB_TOKEN)");
     }
     const cloneUrl = `https://x-access-token:${token}@github.com/${params.repositoryId}.git`;
     const sanitizedEnv = getSanitizedBuildEnv();
-    let gitSuccess = false;
-    try {
-      await new Promise((resolve, reject) => {
-        const proc = (0, import_child_process3.spawn)(
-          "git",
-          ["clone", "--depth", "1", "--branch", branch, cloneUrl, workspaceDir],
-          {
-            stdio: ["ignore", "pipe", "pipe"],
-            env: sanitizedEnv,
-            detached: true
-          }
-        );
-        activeProcesses.set(buildId, proc);
-        proc.stdout?.on("data", (d) => {
-          const lines = d.toString().split("\n").filter(Boolean);
-          lines.forEach(
-            (line) => appendServerLog(buildId, `   ${line.replace(token, "***")}`, "info")
-          );
-        });
-        proc.stderr?.on("data", (d) => {
-          const lines = d.toString().split("\n").filter(Boolean);
-          lines.forEach(
-            (line) => appendServerLog(buildId, `   ${line.replace(token, "***")}`, "info")
-          );
-        });
-        proc.on("close", (code) => {
-          activeProcesses.delete(buildId);
-          if (code === 0) {
-            gitSuccess = true;
-            resolve();
-          } else {
-            reject(new Error(`git clone exited with code ${code}`));
-          }
-        });
-        proc.on("error", (err) => {
-          activeProcesses.delete(buildId);
-          reject(err);
-        });
-      });
-    } catch (cloneErr) {
-      throw new Error(
-        `Git clone failed: ${cloneErr instanceof Error ? cloneErr.message : String(cloneErr)}`
-      );
-    }
+    const repoUrl = `https://github.com/${params.repositoryId}.git`;
+    await runStep(buildId, "git", ["clone", "--depth", "1", "--branch", branch, cloneUrl, workspaceDir], {
+      env: sanitizedEnv,
+      failure: "Git clone failed",
+      secret: token
+    });
+    (0, import_child_process7.execFileSync)("git", ["remote", "set-url", "origin", repoUrl], { cwd: workspaceDir });
     let commitSha;
     let commitMessage;
     let commitAuthor;
-    if (gitSuccess) {
-      try {
-        commitSha = (0, import_child_process3.execSync)("git rev-parse --short HEAD", {
-          cwd: workspaceDir,
-          encoding: "utf8"
-        }).trim();
-        commitMessage = (0, import_child_process3.execSync)("git log -1 --pretty=%s", {
-          cwd: workspaceDir,
-          encoding: "utf8"
-        }).trim();
-        commitAuthor = (0, import_child_process3.execSync)("git log -1 --pretty=%an", {
-          cwd: workspaceDir,
-          encoding: "utf8"
-        }).trim();
-        appendServerLog(
-          buildId,
-          `   \u2713 Cloned commit: ${commitSha} ("${commitMessage}") by ${commitAuthor}`,
-          "info"
-        );
-        updateServerBuild(buildId, { commitSha, commitMessage, commitAuthor });
-      } catch {
-        appendServerLog(buildId, `   \u2713 Repository successfully cloned to workspace.`, "info");
-      }
+    try {
+      const git = (...args) => (0, import_child_process7.execFileSync)("git", args, { cwd: workspaceDir, encoding: "utf8" }).trim();
+      commitSha = git("rev-parse", "--short", "HEAD");
+      commitMessage = git("log", "-1", "--pretty=%s");
+      commitAuthor = git("log", "-1", "--pretty=%an");
+      appendServerLog(buildId, `   \u2713 Cloned commit: ${commitSha} ("${commitMessage}") by ${commitAuthor}`, "info");
+      updateServerBuild(buildId, { commitSha, commitMessage, commitAuthor });
+    } catch {
+      appendServerLog(buildId, `   \u2713 Repository successfully cloned to workspace.`, "info");
     }
     appendServerLog(buildId, `[3/6] \u{1F50E} Validating Project Configuration...`, "step");
-    const hasAndroidDir = import_fs14.default.existsSync(import_path13.default.join(workspaceDir, "android"));
-    const hasIosDir = import_fs14.default.existsSync(import_path13.default.join(workspaceDir, "ios"));
-    const hasPubspec = import_fs14.default.existsSync(import_path13.default.join(workspaceDir, "pubspec.yaml"));
+    const { layout, moved } = await prepareWorkspace(workspaceDir, params.projectPath);
+    const { android, ios } = layout;
+    const inWorkspace = (p) => import_path16.default.join(workspaceDir, p);
+    const projectDir = inWorkspace(layout.root);
+    const isFlutter = layout.framework === "flutter";
+    const isIos = params.platform === "ios";
     const flutterBin = detectFlutterPath();
-    appendServerLog(
-      buildId,
-      `   \u2022 Framework: ${hasPubspec ? "Flutter Mobile Project" : "Native Mobile Project"}`,
-      "info"
-    );
-    let canRunNativeBuild = false;
-    let missingReason = "";
-    if (params.platform === "ios") {
-      appendServerLog(buildId, `   \u2022 iOS directory: ${hasIosDir ? "Present" : "Not detected"}`, hasIosDir ? "info" : "warn");
-      if (!hasIosDir) {
-        missingReason = `Repository lacks an ios/ directory. iOS builds require a mobile project.`;
-      } else if (!toolchain.readyForIosBuild) {
-        missingReason = `Host iOS toolchain not ready: ${toolchain.details.join("; ")}`;
-      } else if (hasPubspec && !flutterBin) {
-        missingReason = `Flutter executable not found on host path.`;
-      } else {
-        canRunNativeBuild = true;
-      }
-    } else {
-      appendServerLog(buildId, `   \u2022 Android directory: ${hasAndroidDir ? "Present" : "Not detected"}`, hasAndroidDir ? "info" : "warn");
-      if (!hasAndroidDir) {
-        missingReason = `Repository lacks an android/ directory. Android builds require a mobile project.`;
-      } else if (!toolchain.readyForAndroidBuild) {
-        missingReason = `Host toolchain not ready: ${toolchain.details.join("; ")}`;
-      } else if (hasPubspec && !flutterBin) {
-        missingReason = `Flutter executable not found on host path.`;
-      } else {
-        canRunNativeBuild = true;
-      }
+    appendServerLog(buildId, `   \u2022 Framework: ${layout.framework}`, "info");
+    appendServerLog(buildId, `   \u2022 App folder: ${layout.root || "repository root"}`, "info");
+    if (layout.roots.length > 1) {
+      appendServerLog(buildId, `   \u2022 This repository has several apps (${layout.roots.join(", ")}). Building '${layout.root}'.`, "warn");
     }
-    if (!canRunNativeBuild) {
+    for (const move of moved) appendServerLog(buildId, `   \u2022 Moved into place for this build: ${move}`, "info");
+    appendServerLog(buildId, `   \u2022 Android project: ${android ? android.buildFile : "Not detected"}`, android || isIos ? "info" : "warn");
+    appendServerLog(buildId, `   \u2022 iOS project: ${ios ? ios.xcodeproj : "Not detected"}`, ios || !isIos ? "info" : "warn");
+    const gradlew = android && import_path16.default.join(inWorkspace(android.gradleRoot), "gradlew");
+    let missingReason = "";
+    if (params.projectPath !== void 0 && !layout.roots.includes(params.projectPath)) {
+      missingReason = `No app found in folder '${params.projectPath}'. Re-analyze the repository.`;
+    } else if (isIos ? !ios : !android) {
+      missingReason = isIos ? `No iOS app (.xcodeproj) found anywhere in the repository.` : `No android app (build.gradle with the application plugin) found anywhere in the repository.`;
+    } else if (isFlutter && !import_fs18.default.existsSync(import_path16.default.join(projectDir, params.platform))) {
+      missingReason = `Flutter needs the ${params.platform} project at '${import_path16.default.posix.join(layout.root, params.platform)}', and it could not be moved there automatically.`;
+    } else if (isIos ? !toolchain.readyForIosBuild : !toolchain.readyForAndroidBuild) {
+      missingReason = `Host ${isIos ? "iOS " : ""}toolchain not ready: ${toolchain.details.join("; ")}`;
+    } else if (isFlutter && !flutterBin) {
+      missingReason = `Flutter executable not found on host path.`;
+    } else if (!isIos && !isFlutter && !import_fs18.default.existsSync(gradlew)) {
+      missingReason = `The Gradle wrapper (gradlew) is missing from '${android.gradleRoot || "the repository root"}'. Commit it to the repository.`;
+    }
+    if (missingReason) {
       appendServerLog(
         buildId,
         `\u274C [BUILD BLOCKED]: Native compilation requirements not met.`,
@@ -2274,122 +2497,92 @@ async function executeBuildPipeline(buildId, params) {
       return;
     }
     appendServerLog(buildId, `[4/6] \u{1F4E6} Resolving Project Dependencies...`, "step");
-    if (hasPubspec && flutterBin) {
-      appendServerLog(buildId, `   Executing '${flutterBin} pub get'...`, "info");
-      await new Promise((resolve, reject) => {
-        const proc = (0, import_child_process3.spawn)(flutterBin, ["pub", "get"], {
-          cwd: workspaceDir,
-          stdio: ["ignore", "pipe", "pipe"],
-          env: sanitizedEnv,
-          detached: true
-        });
-        activeProcesses.set(buildId, proc);
-        proc.stdout?.on("data", (d) => {
-          const lines = d.toString().split("\n").filter(Boolean);
-          lines.forEach((l) => appendServerLog(buildId, `   ${l}`, "info"));
-        });
-        proc.stderr?.on("data", (d) => {
-          const lines = d.toString().split("\n").filter(Boolean);
-          lines.forEach((l) => appendServerLog(buildId, `   ${l}`, "warn"));
-        });
-        proc.on("close", (code) => {
-          activeProcesses.delete(buildId);
-          if (code === 0) {
-            appendServerLog(buildId, `   \u2713 'flutter pub get' completed successfully.`, "info");
-            resolve();
-          } else {
-            reject(new Error(`flutter pub get failed with exit code ${code}`));
-          }
-        });
-        proc.on("error", (err) => {
-          activeProcesses.delete(buildId);
-          reject(err);
-        });
+    if (isFlutter) {
+      await runStep(buildId, flutterBin, ["pub", "get"], {
+        cwd: projectDir,
+        env: sanitizedEnv,
+        failure: "flutter pub get failed"
       });
+    } else if (layout.framework === "react-native") {
+      await installJsDependencies(buildId, workspaceDir, projectDir, sanitizedEnv);
     } else {
-      appendServerLog(
-        buildId,
-        `   Skipping package manager fetch (standalone mobile project).`,
-        "info"
-      );
+      appendServerLog(buildId, `   No package manager step needed for a native project.`, "info");
     }
-    if (params.platform === "ios") {
-      appendServerLog(
-        buildId,
-        `[5/6] \u2699\uFE0F Compiling iOS Application...`,
-        "step"
-      );
-      const hasSigningIdentity = toolchain.tools.signingIdentities.installed;
-      appendServerLog(
-        buildId,
-        `   [SIGNING]: ${hasSigningIdentity ? "Apple Code Signing identity detected in Keychain." : "No signing certificate in Keychain; building with --no-codesign mode for local archive."}`,
-        hasSigningIdentity ? "info" : "warn"
-      );
-      const buildArgs = hasPubspec ? [
-        "build",
-        "ios",
-        "--release",
-        `--build-name=${params.version}`,
-        `--build-number=${params.buildNumber}`
-      ] : [
-        "xcodebuild",
-        "-workspace",
-        "ios/Runner.xcworkspace",
-        "-scheme",
-        "Runner",
-        "-configuration",
-        "Release",
-        "CODE_SIGNING_ALLOWED=NO"
-      ];
-      if (hasPubspec) {
-        buildArgs.push("--no-codesign");
-      }
-      const podfilePath = import_path13.default.join(workspaceDir, "ios/Podfile");
+    const compileStart = Date.now();
+    const versionName = params.version.replace(/^v/, "");
+    let outputs;
+    if (isIos) {
+      appendServerLog(buildId, `[5/6] \u2699\uFE0F Compiling iOS Application...`, "step");
+      const iosDir = inWorkspace(ios.dir);
+      const podfilePath = import_path16.default.join(iosDir, "Podfile");
       let podfileTemporarilyRenamed = false;
-      if (!toolchain.tools.cocoapods.installed && import_fs14.default.existsSync(podfilePath)) {
+      const pbxproj = import_fs18.default.readFileSync(import_path16.default.join(inWorkspace(ios.xcodeproj), "project.pbxproj"), "utf8");
+      const podfileUnused = isFlutter && pbxproj.includes("FlutterGeneratedPluginSwiftPackage") && !/Pods[-_]/.test(pbxproj);
+      if ((podfileUnused || !toolchain.tools.cocoapods.installed) && import_fs18.default.existsSync(podfilePath)) {
         appendServerLog(
           buildId,
-          `   [SWIFTPM]: CocoaPods not detected. Activating native Swift Package Manager (SwiftPM) mode...`,
+          podfileUnused ? `   [SWIFTPM]: The project uses Swift packages, so its leftover Podfile is ignored for this build.` : `   [SWIFTPM]: CocoaPods not detected. Activating native Swift Package Manager (SwiftPM) mode...`,
           "info"
         );
         try {
-          import_fs14.default.renameSync(podfilePath, `${podfilePath}.appflow.bak`);
+          import_fs18.default.renameSync(podfilePath, `${podfilePath}.appflow.bak`);
           podfileTemporarilyRenamed = true;
         } catch {
         }
       }
-      const buildExecutable = hasPubspec ? flutterBin : "xcodebuild";
       try {
-        await new Promise((resolve, reject) => {
-          const proc = (0, import_child_process3.spawn)(buildExecutable, buildArgs, {
-            cwd: workspaceDir,
-            stdio: ["ignore", "pipe", "pipe"],
-            env: sanitizedEnv,
-            detached: true
-          });
-          activeProcesses.set(buildId, proc);
-          proc.stdout?.on("data", (d) => {
-            const lines = d.toString().split("\n").filter(Boolean);
-            lines.forEach((l) => appendServerLog(buildId, `   ${l}`, "info"));
-          });
-          proc.stderr?.on("data", (d) => {
-            const lines = d.toString().split("\n").filter(Boolean);
-            lines.forEach((l) => appendServerLog(buildId, `   ${l}`, "warn"));
-          });
-          proc.on("close", (code) => {
-            activeProcesses.delete(buildId);
-            if (code === 0) resolve();
-            else reject(new Error(`iOS compilation exited with code ${code}`));
-          });
-          proc.on("error", (err) => {
-            activeProcesses.delete(buildId);
-            reject(err);
-          });
-        });
-      } finally {
-        if (podfileTemporarilyRenamed && import_fs14.default.existsSync(`${podfilePath}.appflow.bak`)) {
+        if (isFlutter) {
+          await runStep(
+            buildId,
+            flutterBin,
+            ["build", "ios", "--release", "--no-codesign", `--build-name=${versionName}`, `--build-number=${params.buildNumber}`],
+            { cwd: projectDir, env: sanitizedEnv, failure: "iOS compilation failed" }
+          );
+          outputs = findBuildOutputs(import_path16.default.join(projectDir, "build"), ".app", compileStart);
+        } else {
+          if (ios.podfile && toolchain.tools.cocoapods.installed) {
+            await runStep(buildId, toolchain.tools.cocoapods.path, ["install"], {
+              cwd: iosDir,
+              env: { LANG: "en_US.UTF-8", ...sanitizedEnv },
+              failure: "pod install failed"
+            });
+          }
+          const name = import_path16.default.basename(ios.xcodeproj, ".xcodeproj");
+          const workspace = [`${name}.xcworkspace`, ios.workspace && import_path16.default.basename(ios.workspace)].find(
+            (w) => w && import_fs18.default.existsSync(import_path16.default.join(iosDir, w))
+          );
+          const container = workspace ? ["-workspace", workspace] : ["-project", `${name}.xcodeproj`];
+          const derivedData = import_path16.default.join(buildDir, "DerivedData");
           try {
-            import_fs14.default.renameSync(`${podfilePath}.appflow.bak`, podfilePath);
+            await runStep(
+              buildId,
+              "xcodebuild",
+              [
+                ...container,
+                "-scheme",
+                pickScheme(container, iosDir, name),
+                "-configuration",
+                "Release",
+                "-destination",
+                "generic/platform=iOS",
+                "-derivedDataPath",
+                derivedData,
+                "CODE_SIGNING_ALLOWED=NO",
+                "build"
+              ],
+              { cwd: iosDir, env: sanitizedEnv, failure: "iOS compilation failed" }
+            );
+            const products = import_path16.default.join(workspaceDir, ".appflow-products");
+            import_fs18.default.renameSync(import_path16.default.join(derivedData, "Build/Products"), products);
+            outputs = findBuildOutputs(products, ".app", compileStart);
+          } finally {
+            import_fs18.default.rmSync(derivedData, { recursive: true, force: true });
+          }
+        }
+      } finally {
+        if (podfileTemporarilyRenamed && import_fs18.default.existsSync(`${podfilePath}.appflow.bak`)) {
+          try {
+            import_fs18.default.renameSync(`${podfilePath}.appflow.bak`, podfilePath);
           } catch {
           }
         }
@@ -2400,7 +2593,7 @@ async function executeBuildPipeline(buildId, params) {
         `[5/6] \u2699\uFE0F Compiling ${buildMode === "release-aab" ? "Android App Bundle (AAB)" : "Android APK"}...`,
         "step"
       );
-      const signing = injectWorkspaceSigningConfig(workspaceDir);
+      const signing = injectWorkspaceSigningConfig(inWorkspace(android.gradleRoot));
       signingCleanup = signing.cleanup;
       if (signing.injected) {
         appendServerLog(
@@ -2426,172 +2619,97 @@ async function executeBuildPipeline(buildId, params) {
           "warn"
         );
       }
-      const buildArgs = hasPubspec ? [
-        "build",
-        buildMode === "release-aab" ? "appbundle" : "apk",
-        "--release",
-        `--build-name=${params.version}`,
-        `--build-number=${params.buildNumber}`
-      ] : [
-        "./gradlew",
-        buildMode === "release-aab" ? "bundleRelease" : "assembleRelease",
-        `-PversionName=${params.version}`,
-        `-PversionCode=${params.buildNumber}`
-      ];
-      const buildExecutable = hasPubspec ? flutterBin : "bash";
-      await new Promise((resolve, reject) => {
-        const proc = (0, import_child_process3.spawn)(buildExecutable, buildArgs, {
-          cwd: hasPubspec ? workspaceDir : import_path13.default.join(workspaceDir, "android"),
-          stdio: ["ignore", "pipe", "pipe"],
-          env: sanitizedEnv,
-          detached: true
-        });
-        activeProcesses.set(buildId, proc);
-        proc.stdout?.on("data", (d) => {
-          const lines = d.toString().split("\n").filter(Boolean);
-          lines.forEach((l) => appendServerLog(buildId, `   ${l}`, "info"));
-        });
-        proc.stderr?.on("data", (d) => {
-          const lines = d.toString().split("\n").filter(Boolean);
-          lines.forEach((l) => appendServerLog(buildId, `   ${l}`, "warn"));
-        });
-        proc.on("close", (code) => {
-          activeProcesses.delete(buildId);
-          if (code === 0) resolve();
-          else reject(new Error(`Compilation exited with code ${code}`));
-        });
-        proc.on("error", (err) => {
-          activeProcesses.delete(buildId);
-          reject(err);
-        });
-      });
+      const isBundle = buildMode === "release-aab";
+      if (isFlutter) {
+        await runStep(
+          buildId,
+          flutterBin,
+          ["build", isBundle ? "appbundle" : "apk", "--release", `--build-name=${versionName}`, `--build-number=${params.buildNumber}`],
+          { cwd: projectDir, env: sanitizedEnv, failure: "Compilation failed" }
+        );
+      } else {
+        const versionScript = import_path16.default.join(buildDir, "version.init.gradle");
+        import_fs18.default.writeFileSync(
+          versionScript,
+          `allprojects {
+  pluginManager.withPlugin("com.android.application") {
+    def components = extensions.getByName("androidComponents")
+    components.onVariants(components.selector().all()) { variant ->
+      variant.outputs.each {
+        it.versionCode.set(${params.buildNumber})
+        it.versionName.set(${JSON.stringify(versionName)})
+      }
+    }
+  }
+}
+`
+        );
+        await runStep(
+          buildId,
+          "bash",
+          [
+            "./gradlew",
+            isBundle ? "bundleRelease" : "assembleRelease",
+            "--init-script",
+            versionScript
+          ],
+          {
+            cwd: inWorkspace(android.gradleRoot),
+            env: { ANDROID_HOME: toolchain.tools.androidSdk.path, ...sanitizedEnv },
+            failure: "Compilation failed"
+          }
+        );
+      }
+      outputs = findBuildOutputs(isFlutter ? projectDir : inWorkspace(android.moduleDir), isBundle ? ".aab" : ".apk", compileStart);
     }
     appendServerLog(buildId, `[6/6] \u{1F4E6} Finalizing & Validating Build Artifacts...`, "step");
-    const nativeArtifactPath = findNativeBuildArtifact(workspaceDir, buildMode, params.platform);
-    if (!nativeArtifactPath || !import_fs14.default.existsSync(nativeArtifactPath)) {
-      throw new Error(`Compiler completed with code 0 but no binary artifact was found in workspace.`);
+    if (isCancelled(buildId)) throw new BuildCancelledError();
+    const nativeArtifactPath = outputs[0];
+    if (!nativeArtifactPath) {
+      throw new Error(`The compiler finished but produced no ${isIos ? ".app" : buildMode === "release-aab" ? ".aab" : ".apk"} file.`);
     }
-    const artifactDir = import_path13.default.join(buildDir, "artifact");
-    if (!import_fs14.default.existsSync(artifactDir)) {
-      import_fs14.default.mkdirSync(artifactDir, { recursive: true });
+    if (outputs.length > 1) {
+      appendServerLog(
+        buildId,
+        `   \u26A0\uFE0F Several outputs were built (${outputs.map((o) => import_path16.default.basename(o)).join(", ")}). Using ${import_path16.default.basename(nativeArtifactPath)}.`,
+        "warn"
+      );
+    }
+    const artifactDir = import_path16.default.join(buildDir, "artifact");
+    if (!import_fs18.default.existsSync(artifactDir)) {
+      import_fs18.default.mkdirSync(artifactDir, { recursive: true });
     }
     const sanitizedAppName = params.appName.toLowerCase().replace(/[^a-z0-9]/g, "-");
-    let destPath = "";
-    let fileName = "";
-    if (params.platform === "ios") {
-      fileName = `${sanitizedAppName}-v${params.version}-${params.buildNumber}.ipa`;
-      destPath = import_path13.default.join(artifactDir, fileName);
-      if (nativeArtifactPath.endsWith(".ipa")) {
-        import_fs14.default.copyFileSync(nativeArtifactPath, destPath);
-      } else if (import_fs14.default.statSync(nativeArtifactPath).isDirectory()) {
-        appendServerLog(buildId, `   Packaging iOS application bundle into standard IPA archive...`, "info");
-        const tempPayload = import_path13.default.join(buildDir, "Payload");
-        if (import_fs14.default.existsSync(tempPayload)) import_fs14.default.rmSync(tempPayload, { recursive: true, force: true });
-        import_fs14.default.mkdirSync(tempPayload, { recursive: true });
-        const appName = import_path13.default.basename(nativeArtifactPath);
-        const appTargetDir = import_path13.default.join(tempPayload, appName);
-        import_fs14.default.cpSync(nativeArtifactPath, appTargetDir, { recursive: true });
-        let foundProfile = null;
-        let appBundleId = null;
-        try {
-          const infoPlist = import_path13.default.join(appTargetDir, "Info.plist");
-          if (import_fs14.default.existsSync(infoPlist)) {
-            appBundleId = (0, import_child_process3.execSync)(`plutil -extract CFBundleIdentifier raw "${infoPlist}"`, { encoding: "utf8" }).trim();
-          }
-        } catch {
-        }
-        const apiKeysDir = import_path13.default.join(import_os3.default.homedir(), "Desktop/API_Keys");
-        const workspaceEmbedded = import_path13.default.join(workspaceDir, "ios/embedded.mobileprovision");
-        if (import_fs14.default.existsSync(workspaceEmbedded)) {
-          foundProfile = workspaceEmbedded;
-        } else if (import_fs14.default.existsSync(apiKeysDir)) {
-          const allProfiles = import_fs14.default.readdirSync(apiKeysDir).filter((f) => f.endsWith(".mobileprovision"));
-          for (const p of allProfiles) {
-            const full = import_path13.default.join(apiKeysDir, p);
-            try {
-              const xml = (0, import_child_process3.execSync)(`security cms -D -i "${full}"`, { encoding: "utf8" });
-              if (appBundleId && xml.includes(appBundleId)) {
-                foundProfile = full;
-                break;
-              }
-              const cleanAppName = params.appName.toLowerCase().replace(/[^a-z0-9]/g, "");
-              if (p.toLowerCase().includes(cleanAppName)) {
-                foundProfile = full;
-              }
-            } catch {
-            }
-          }
-        }
-        let entitlementsFile = null;
-        if (foundProfile) {
-          import_fs14.default.copyFileSync(foundProfile, import_path13.default.join(appTargetDir, "embedded.mobileprovision"));
-          appendServerLog(buildId, `   [SIGNING]: Embedded provisioning profile from: ${foundProfile}`, "info");
-          try {
-            const rawProfilePlist = import_path13.default.join(buildDir, "profile.plist");
-            const rawEntitlementsPlist = import_path13.default.join(buildDir, "entitlements.plist");
-            (0, import_child_process3.execSync)(`security cms -D -i "${foundProfile}" > "${rawProfilePlist}"`);
-            (0, import_child_process3.execSync)(`plutil -extract Entitlements xml1 -o "${rawEntitlementsPlist}" "${rawProfilePlist}"`);
-            if (import_fs14.default.existsSync(rawEntitlementsPlist)) {
-              entitlementsFile = rawEntitlementsPlist;
-              appendServerLog(buildId, `   [SIGNING]: Extracted entitlements from provisioning profile.`, "info");
-            }
-          } catch {
-          }
-        }
-        try {
-          const homeDir = process.env.HOME || import_os3.default.homedir();
-          const keychainDb = import_path13.default.join(homeDir, "Library/Keychains/appflow.keychain-db");
-          if (import_fs14.default.existsSync(keychainDb)) {
-            try {
-              (0, import_child_process3.execSync)(`security unlock-keychain -p "appflow_ci_secret" "${keychainDb}" 2>/dev/null || true`);
-            } catch {
-            }
-          }
-          const idOutput = (0, import_child_process3.execSync)("security find-identity -v -p codesigning", { encoding: "utf8" });
-          const match = idOutput.match(/"([^"]*Apple Distribution[^"]*)"/i) || idOutput.match(/"([^"]*Apple Development[^"]*)"/i);
-          if (match && match[1]) {
-            const identity = match[1];
-            appendServerLog(buildId, `   [SIGNING]: Code signing iOS bundle with: ${identity}`, "info");
-            const fwDir = import_path13.default.join(appTargetDir, "Frameworks");
-            if (import_fs14.default.existsSync(fwDir)) {
-              for (const fw of import_fs14.default.readdirSync(fwDir)) {
-                try {
-                  (0, import_child_process3.execSync)(`codesign -f -s "${identity}" --timestamp "${import_path13.default.join(fwDir, fw)}"`);
-                } catch (fwErr) {
-                  appendServerLog(buildId, `   [SIGNING WARNING]: Framework sign failed: ${fwErr instanceof Error ? fwErr.message : String(fwErr)}`, "warn");
-                }
-              }
-            }
-            try {
-              const entitlementsArg = entitlementsFile ? `--entitlements "${entitlementsFile}" --generate-entitlement-der` : "";
-              (0, import_child_process3.execSync)(`codesign -f -s "${identity}" ${entitlementsArg} --timestamp "${appTargetDir}"`);
-              appendServerLog(buildId, `   [SIGNING]: Successfully signed application executable and bundle with entitlements.`, "info");
-            } catch (appSignErr) {
-              appendServerLog(buildId, `   [SIGNING ERROR]: Runner.app sign failed: ${appSignErr instanceof Error ? appSignErr.message : String(appSignErr)}`, "error");
-            }
-          }
-        } catch (ciSignErr) {
-          appendServerLog(buildId, `   [SIGNING NOTICE]: Automated codesigning could not complete: ${ciSignErr instanceof Error ? ciSignErr.message : String(ciSignErr)}`, "warn");
-        }
-        try {
-          (0, import_child_process3.execSync)(`/usr/bin/zip -r -q "${destPath}" Payload`, { cwd: buildDir });
-        } finally {
-          import_fs14.default.rmSync(tempPayload, { recursive: true, force: true });
-        }
-      } else {
-        import_fs14.default.copyFileSync(nativeArtifactPath, destPath);
-      }
+    const ext = isIos ? "ipa" : buildMode === "release-aab" ? "aab" : "apk";
+    const fileName = `${sanitizedAppName}-v${params.version}-${params.buildNumber}.${ext}`;
+    const destPath = import_path16.default.join(artifactDir, fileName);
+    if (isIos) {
+      const { bundleId } = await packageIosApp({
+        appPath: nativeArtifactPath,
+        destPath,
+        buildDir,
+        version: versionName,
+        buildNumber: params.buildNumber,
+        sign: buildMode === "release-ipa",
+        log: (message) => appendServerLog(buildId, message, "info")
+      });
+      updateServerBuild(buildId, { bundleId });
     } else {
-      const ext = buildMode === "debug-apk" ? "apk" : "aab";
-      fileName = `${sanitizedAppName}-v${params.version}-${params.buildNumber}.${ext}`;
-      destPath = import_path13.default.join(artifactDir, fileName);
-      import_fs14.default.copyFileSync(nativeArtifactPath, destPath);
+      import_fs18.default.copyFileSync(nativeArtifactPath, destPath);
+      if (ext === "aab") {
+        const result = await ensureBundleSigned(destPath, detectJavaHome().path);
+        appendServerLog(
+          buildId,
+          result === "resigned" ? `   [SIGNING]: The project did not use your upload key, so AppFlow signed the bundle with it.` : `   [SIGNING]: Bundle is signed with your upload key.`,
+          "info"
+        );
+      }
     }
     const validation = validateBuildArtifact(destPath);
     if (!validation.valid) {
       throw new Error(`Artifact validation failed: ${validation.error}`);
     }
-    const stat = import_fs14.default.statSync(destPath);
+    const stat = import_fs18.default.statSync(destPath);
     appendServerLog(
       buildId,
       `   \u2713 Validated authentic ${validation.format.toUpperCase()} binary (${(stat.size / (1024 * 1024)).toFixed(2)} MB): ${fileName}`,
@@ -2604,7 +2722,7 @@ async function executeBuildPipeline(buildId, params) {
     appendServerLog(buildId, `\u2705 BUILD SUCCESSFUL in ${elapsedSeconds}s`, "step");
     appendServerLog(
       buildId,
-      `   Authentic artifact produced. Ready for ${destinationTarget} deployment.`,
+      ext === "apk" || buildMode === "debug-ios" ? `   Test build ready. It cannot be uploaded to a store.` : `   Signed and ready for ${destinationTarget}.`,
       "info"
     );
     appendServerLog(buildId, `\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550`, "step");
@@ -2619,6 +2737,7 @@ async function executeBuildPipeline(buildId, params) {
       commitAuthor
     });
   } catch (err) {
+    if (err instanceof BuildCancelledError) return;
     const errMsg = err instanceof Error ? err.message : String(err);
     appendServerLog(buildId, `\u274C BUILD FAILED: ${errMsg}`, "error");
     updateServerBuild(buildId, {
@@ -2665,7 +2784,8 @@ async function runBuildPipeline(params) {
     status: "queued",
     version: params.version,
     buildNumber: params.buildNumber,
-    startedAt: (/* @__PURE__ */ new Date()).toISOString()
+    startedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    pid: process.pid
   };
   saveServerBuild(initialRecord);
   buildQueue.push({ buildId, params });
@@ -2674,7 +2794,222 @@ async function runBuildPipeline(params) {
 }
 
 // src/lib/release/orchestrator.ts
-var import_crypto3 = __toESM(require("crypto"));
+var import_crypto6 = __toESM(require("crypto"));
+
+// src/lib/github/client.ts
+var GITHUB_API = "https://api.github.com";
+var GitHubNotConfiguredError = class extends Error {
+  constructor() {
+    super("GITHUB_TOKEN is not set on the server. Add it to .env.local.");
+    this.name = "GitHubNotConfiguredError";
+  }
+};
+var GitHubApiError = class extends Error {
+  constructor(message, status) {
+    super(message);
+    this.name = "GitHubApiError";
+    this.status = status;
+  }
+};
+function getToken() {
+  const token = process.env.GITHUB_TOKEN;
+  if (!token) throw new GitHubNotConfiguredError();
+  return token;
+}
+async function ghFetch(path18) {
+  const token = getToken();
+  const res = await fetch(`${GITHUB_API}${path18}`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28"
+    },
+    // Repo lists/branches/commits change; avoid stale Next.js data cache.
+    cache: "no-store"
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new GitHubApiError(
+      `GitHub API ${path18} failed: ${res.status} ${res.statusText} ${body}`,
+      res.status
+    );
+  }
+  return res.json();
+}
+async function getContents(owner, repo, path18, ref) {
+  try {
+    const qs = ref ? `?ref=${encodeURIComponent(ref)}` : "";
+    return await ghFetch(
+      `/repos/${owner}/${repo}/contents/${path18.split("/").map(encodeURIComponent).join("/")}${qs}`
+    );
+  } catch (err) {
+    if (err instanceof GitHubApiError && err.status === 404) return null;
+    throw err;
+  }
+}
+async function getFileText(owner, repo, path18, ref) {
+  const result = await getContents(owner, repo, path18, ref);
+  if (!result || Array.isArray(result) || !result.content) return null;
+  return Buffer.from(result.content, "base64").toString("utf-8");
+}
+async function getDefaultBranch(owner, repo) {
+  const { default_branch } = await ghFetch(`/repos/${owner}/${repo}`);
+  return default_branch;
+}
+async function listRepositoryFiles(owner, repo, ref) {
+  const { tree } = await ghFetch(
+    `/repos/${owner}/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`
+  );
+  return tree.filter((e) => e.type === "blob").map((e) => e.path);
+}
+
+// src/lib/github/detect.ts
+function scorePct(checks) {
+  if (checks.length === 0) return 0;
+  let earned = 0;
+  let possible = 0;
+  for (const c of checks) {
+    const weight = c.severity === "required" ? 1 : 0.5;
+    possible += weight;
+    if (c.found) earned += weight;
+  }
+  return possible === 0 ? 100 : Math.round(earned / possible * 100);
+}
+function extractPubspecVersion(text) {
+  if (!text) return {};
+  const match = text.match(/^version:\s*([^\s+]+)(?:\+(\d+))?/m);
+  if (!match) return {};
+  return {
+    version: match[1],
+    code: match[2] ? parseInt(match[2], 10) : void 0
+  };
+}
+function extractPackageJsonVersion(text) {
+  if (!text) return void 0;
+  try {
+    const parsed = JSON.parse(text);
+    return typeof parsed.version === "string" ? parsed.version : void 0;
+  } catch {
+    return void 0;
+  }
+}
+function extractAndroidApplicationId(gradleText, manifestText) {
+  if (gradleText) {
+    const appMatch = gradleText.match(/applicationId\s*[=\s]\s*["']([^"']+)["']/);
+    if (appMatch?.[1]) return appMatch[1];
+    const nsMatch = gradleText.match(/namespace\s*[=\s]\s*["']([^"']+)["']/);
+    if (nsMatch?.[1]) return nsMatch[1];
+  }
+  if (manifestText) {
+    const pkgMatch = manifestText.match(/package\s*=\s*["']([^"']+)["']/);
+    if (pkgMatch?.[1]) return pkgMatch[1];
+  }
+  return void 0;
+}
+function extractGradleVersion(text) {
+  const version = text?.match(/versionName\s*[=\s]\s*["']([^"'$]+)["']/)?.[1];
+  const code = text?.match(/versionCode\s*[=\s]\s*(\d+)/)?.[1];
+  return { version, code: code ? parseInt(code, 10) : void 0 };
+}
+function extractIOSBundleId(text) {
+  if (!text) return void 0;
+  return [...text.matchAll(/PRODUCT_BUNDLE_IDENTIFIER\s*=\s*"?([^";\s]+)/g)].map((m) => m[1]).filter((id) => !id.includes("$") && !/tests?$/i.test(id)).sort((a, b) => a.length - b.length)[0];
+}
+async function inspectRepository(owner, repo, ref, projectPath) {
+  const branch = ref || await getDefaultBranch(owner, repo);
+  const files = await listRepositoryFiles(owner, repo, branch);
+  const cache2 = /* @__PURE__ */ new Map();
+  const read = (path18) => {
+    if (!path18) return Promise.resolve(null);
+    if (!cache2.has(path18)) cache2.set(path18, getFileText(owner, repo, path18, branch));
+    return cache2.get(path18);
+  };
+  const layout = await detectProjectLayout(files, read, projectPath);
+  const { android, ios, root, framework } = layout;
+  const xcconfigs = ios ? files.filter((f) => isInside(f, ios.dir) && f.endsWith(".xcconfig") && !/(^|\/)Pods\//.test(f)).slice(0, 10) : [];
+  const [pubspecText, gradleText, manifestText, pbxprojText, packageJsonText, ...xcconfigTexts] = await Promise.all([
+    framework === "flutter" ? read(joinPath(root, "pubspec.yaml")) : null,
+    read(android?.buildFile),
+    read(android?.manifest),
+    ios ? read(`${ios.xcodeproj}/project.pbxproj`) : null,
+    framework === "react-native" ? read(joinPath(root, "package.json")) : null,
+    ...xcconfigs.map(read)
+  ]);
+  const pubspec = extractPubspecVersion(pubspecText);
+  const gradle = extractGradleVersion(gradleText);
+  const hostSigningReady = getKeystoreConfig().configured;
+  const keyProperties = joinPath(android?.gradleRoot ?? "android", "key.properties");
+  const androidChecks = [
+    {
+      id: "android-manifest",
+      label: "Android manifest",
+      path: android?.manifest ?? "src/main/AndroidManifest.xml",
+      found: Boolean(android?.manifest),
+      severity: "required"
+    },
+    {
+      id: "android-gradle",
+      label: "Gradle build file",
+      path: android?.buildFile ?? "build.gradle",
+      found: Boolean(android),
+      severity: "required"
+    },
+    {
+      id: "android-signing",
+      label: "Release signing config",
+      path: keyProperties,
+      found: files.includes(keyProperties) || hostSigningReady,
+      severity: "recommended"
+    }
+  ];
+  const iosChecks = [
+    {
+      id: "ios-xcodeproj",
+      label: "Xcode project",
+      path: ios?.xcodeproj ?? "*.xcodeproj",
+      found: Boolean(ios),
+      severity: "required"
+    },
+    {
+      id: "ios-podfile",
+      label: "Podfile",
+      path: ios?.podfile ?? "Podfile",
+      found: Boolean(ios?.podfile),
+      severity: "recommended"
+    },
+    {
+      id: "ios-info-plist",
+      label: "Info.plist",
+      path: ios?.infoPlist ?? "Info.plist",
+      found: Boolean(ios?.infoPlist || ios?.generatesInfoPlist),
+      severity: "required"
+    }
+  ];
+  return {
+    files,
+    layout,
+    read,
+    analysis: {
+      framework,
+      hasAndroid: Boolean(android),
+      hasIOS: Boolean(ios),
+      androidPackage: extractAndroidApplicationId(gradleText, manifestText),
+      iosBundleId: extractIOSBundleId([pbxprojText, ...xcconfigTexts].filter(Boolean).join("\n")),
+      currentVersion: pubspec.version ?? gradle.version ?? extractPackageJsonVersion(packageJsonText),
+      versionCode: pubspec.code ?? gradle.code ?? 1,
+      androidChecks,
+      iosChecks,
+      androidReadinessPct: android ? scorePct(androidChecks) : 0,
+      iosReadinessPct: ios ? scorePct(iosChecks) : 0,
+      projectPath: root,
+      projectPaths: layout.roots,
+      branch,
+      analyzedAt: (/* @__PURE__ */ new Date()).toISOString()
+    }
+  };
+}
+
+// src/lib/release/orchestrator.ts
 function getDefaultReleaseStages() {
   return [
     {
@@ -2746,7 +3081,7 @@ function getDefaultReleaseStages() {
   ];
 }
 async function createReleasePipeline(params) {
-  const releaseId = `rel_${Date.now()}_${import_crypto3.default.randomBytes(3).toString("hex")}`;
+  const releaseId = `rel_${Date.now()}_${import_crypto6.default.randomBytes(3).toString("hex")}`;
   const now = (/* @__PURE__ */ new Date()).toISOString();
   const branch = params.branch || "main";
   const actor = params.actor || "System";
@@ -2780,6 +3115,7 @@ async function createReleasePipeline(params) {
     stages,
     androidPackage: params.androidPackage,
     iosBundleId: params.iosBundleId,
+    projectPath: params.projectPath,
     isSimulated: false,
     auditLogs: [initialAudit],
     createdAt: now,
@@ -2818,7 +3154,7 @@ function transitionReleaseStage(releaseId, stageId, status, options) {
     release.state = options.nextState;
   }
   const auditEntry = {
-    id: `audit_${Date.now()}_${import_crypto3.default.randomBytes(3).toString("hex")}`,
+    id: `audit_${Date.now()}_${import_crypto6.default.randomBytes(3).toString("hex")}`,
     timestamp: now,
     actor: options?.actor || "System",
     action: `Stage [${stage?.name || stageId}] transitioned to ${status.toUpperCase()}`,
@@ -2833,17 +3169,29 @@ function transitionReleaseStage(releaseId, stageId, status, options) {
 async function advanceReleaseToBuild(releaseId, actor = "System") {
   const release = getRelease(releaseId);
   if (!release) return { success: false, error: "Release not found" };
+  let stage = "analyze";
   try {
-    transitionReleaseStage(releaseId, "analyze", "success", {
-      nextState: "ANALYZING",
-      actor,
-      log: "Repository analysis verified successfully."
-    });
+    stage = "analyze";
+    transitionReleaseStage(releaseId, "analyze", "running", { nextState: "ANALYZING", actor });
+    const [owner, repo] = release.repositoryId.split("/");
+    const { layout, analysis } = await inspectRepository(owner, repo, release.branch, release.projectPath);
+    const project = release.platform === "ios" ? layout.ios?.xcodeproj : layout.android?.buildFile;
+    if (!project) {
+      throw new Error(`No ${release.platform === "ios" ? "iOS" : "Android"} app was found in ${release.repositoryId} (${release.branch}).`);
+    }
+    transitionReleaseStage(releaseId, "analyze", "success", { actor, log: `Found ${layout.framework} app: ${project}` });
+    stage = "validate";
+    const appIdentifier = release.platform === "ios" ? release.iosBundleId || analysis.iosBundleId : release.androidPackage || analysis.androidPackage;
+    if (!appIdentifier) {
+      throw new Error(`Could not find the ${release.platform === "ios" ? "bundle ID" : "package name"} in ${project}.`);
+    }
+    updateRelease(releaseId, release.platform === "ios" ? { iosBundleId: appIdentifier } : { androidPackage: appIdentifier });
     transitionReleaseStage(releaseId, "validate", "success", {
       nextState: "VALIDATED",
       actor,
-      log: "Preflight and identifier validation passed."
+      log: `App identifier: ${appIdentifier}`
     });
+    stage = "build";
     transitionReleaseStage(releaseId, "build", "running", {
       nextState: "BUILDING",
       actor,
@@ -2855,9 +3203,10 @@ async function advanceReleaseToBuild(releaseId, actor = "System") {
       repositoryId: release.repositoryId,
       branch: release.branch,
       platform: release.platform,
-      buildMode: release.platform === "ios" ? "release-ipa" : release.track === "internal-testing" ? "release-aab" : "release-aab",
+      buildMode: release.platform === "ios" ? "release-ipa" : "release-aab",
       version: release.version,
-      buildNumber: release.buildNumber
+      buildNumber: release.buildNumber,
+      projectPath: release.projectPath
     });
     updateRelease(releaseId, {
       buildId: buildRecord.id,
@@ -2866,237 +3215,106 @@ async function advanceReleaseToBuild(releaseId, actor = "System") {
     return { success: true, buildId: buildRecord.id };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    transitionReleaseStage(releaseId, "build", "failed", {
+    transitionReleaseStage(releaseId, stage, "failed", {
       nextState: "FAILED",
       actor,
       error: msg
     });
+    updateRelease(releaseId, { errorSummary: msg });
     return { success: false, error: msg };
   }
 }
-
-// src/lib/github/client.ts
-var GITHUB_API = "https://api.github.com";
-var GitHubNotConfiguredError = class extends Error {
-  constructor() {
-    super("GITHUB_TOKEN is not set on the server. Add it to .env.local.");
-    this.name = "GitHubNotConfiguredError";
-  }
-};
-var GitHubApiError = class extends Error {
-  constructor(message, status) {
-    super(message);
-    this.name = "GitHubApiError";
-    this.status = status;
-  }
-};
-function getToken() {
-  const token = process.env.GITHUB_TOKEN;
-  if (!token) throw new GitHubNotConfiguredError();
-  return token;
-}
-async function ghFetch(path15) {
-  const token = getToken();
-  const res = await fetch(`${GITHUB_API}${path15}`, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28"
-    },
-    // Repo lists/branches/commits change; avoid stale Next.js data cache.
-    cache: "no-store"
-  });
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    throw new GitHubApiError(
-      `GitHub API ${path15} failed: ${res.status} ${res.statusText} ${body}`,
-      res.status
-    );
-  }
-  return res.json();
-}
-async function getContents(owner, repo, path15, ref) {
-  try {
-    const qs = ref ? `?ref=${encodeURIComponent(ref)}` : "";
-    return await ghFetch(
-      `/repos/${owner}/${repo}/contents/${path15}${qs}`
-    );
-  } catch (err) {
-    if (err instanceof GitHubApiError && err.status === 404) return null;
-    throw err;
-  }
-}
-async function getFileText(owner, repo, path15, ref) {
-  const result = await getContents(owner, repo, path15, ref);
-  if (!result || Array.isArray(result) || !result.content) return null;
-  return Buffer.from(result.content, "base64").toString("utf-8");
-}
-async function pathExists(owner, repo, path15, ref) {
-  const result = await getContents(owner, repo, path15, ref);
-  return result !== null;
-}
-
-// src/lib/github/detect.ts
-function scorePct(checks) {
-  if (checks.length === 0) return 0;
-  let earned = 0;
-  let possible = 0;
-  for (const c of checks) {
-    const weight = c.severity === "required" ? 1 : 0.5;
-    possible += weight;
-    if (c.found) earned += weight;
-  }
-  return possible === 0 ? 100 : Math.round(earned / possible * 100);
-}
-function extractPubspecVersion(text) {
-  if (!text) return {};
-  const match = text.match(/^version:\s*([^\s+]+)(?:\+(\d+))?/m);
-  if (!match) return {};
-  return {
-    version: match[1],
-    code: match[2] ? parseInt(match[2], 10) : void 0
-  };
-}
-function extractPackageJsonVersion(text) {
-  if (!text) return void 0;
-  try {
-    const parsed = JSON.parse(text);
-    return typeof parsed.version === "string" ? parsed.version : void 0;
-  } catch {
-    return void 0;
-  }
-}
-function extractAndroidApplicationId(gradleText, manifestText) {
-  if (gradleText) {
-    const appMatch = gradleText.match(/applicationId\s*[=\s]\s*["']([^"']+)["']/);
-    if (appMatch?.[1]) return appMatch[1];
-    const nsMatch = gradleText.match(/namespace\s*[=\s]\s*["']([^"']+)["']/);
-    if (nsMatch?.[1]) return nsMatch[1];
-  }
-  if (manifestText) {
-    const pkgMatch = manifestText.match(/package\s*=\s*["']([^"']+)["']/);
-    if (pkgMatch?.[1]) return pkgMatch[1];
-  }
-  return void 0;
-}
-function extractIOSBundleId(text) {
-  if (!text) return void 0;
-  const match = text.match(/PRODUCT_BUNDLE_IDENTIFIER\s*=\s*([^\s;]+)/);
-  return match?.[1];
-}
-async function analyzeRepository(owner, repo, ref) {
-  const [
-    hasPubspec,
-    hasPackageJson,
-    hasAndroidDir,
-    hasIosDir,
-    hasGradleGroovy,
-    hasGradleKts,
-    hasManifest,
-    hasKeyProperties,
-    hasXcodeproj,
-    hasPodfile,
-    hasInfoPlist
-  ] = await Promise.all([
-    pathExists(owner, repo, "pubspec.yaml", ref),
-    pathExists(owner, repo, "package.json", ref),
-    pathExists(owner, repo, "android", ref),
-    pathExists(owner, repo, "ios", ref),
-    pathExists(owner, repo, "android/app/build.gradle", ref),
-    pathExists(owner, repo, "android/app/build.gradle.kts", ref),
-    pathExists(owner, repo, "android/app/src/main/AndroidManifest.xml", ref),
-    pathExists(owner, repo, "android/key.properties", ref),
-    pathExists(owner, repo, "ios/Runner.xcodeproj", ref),
-    pathExists(owner, repo, "ios/Podfile", ref),
-    pathExists(owner, repo, "ios/Runner/Info.plist", ref)
-  ]);
-  const hasGradle = hasGradleGroovy || hasGradleKts;
-  let framework = "unknown";
-  if (hasPubspec) framework = "flutter";
-  else if (hasPackageJson && hasAndroidDir && hasIosDir)
-    framework = "react-native";
-  else if (hasAndroidDir && !hasIosDir) framework = "native-android";
-  else if (hasIosDir && !hasAndroidDir) framework = "native-ios";
-  const [pubspecText, gradleText, manifestText, pbxprojText, packageJsonText] = await Promise.all([
-    hasPubspec ? getFileText(owner, repo, "pubspec.yaml", ref) : null,
-    hasGradleKts ? getFileText(owner, repo, "android/app/build.gradle.kts", ref) : hasGradleGroovy ? getFileText(owner, repo, "android/app/build.gradle", ref) : null,
-    hasManifest ? getFileText(owner, repo, "android/app/src/main/AndroidManifest.xml", ref) : null,
-    hasXcodeproj ? getFileText(
-      owner,
-      repo,
-      "ios/Runner.xcodeproj/project.pbxproj",
-      ref
-    ) : null,
-    hasPackageJson ? getFileText(owner, repo, "package.json", ref) : null
-  ]);
-  const pubspecData = extractPubspecVersion(pubspecText);
-  const currentVersion = pubspecData.version ?? extractPackageJsonVersion(packageJsonText);
-  const versionCode = pubspecData.code ?? 1;
-  const androidPackage = extractAndroidApplicationId(gradleText, manifestText);
-  const iosBundleId = extractIOSBundleId(pbxprojText);
-  const hostSigningReady = Boolean(
-    process.env.ANDROID_KEYSTORE_PATH && process.env.ANDROID_KEYSTORE_PASSWORD && process.env.ANDROID_KEY_ALIAS
-  );
-  const androidChecks = [
-    {
-      id: "android-manifest",
-      label: "Android manifest",
-      path: "android/app/src/main/AndroidManifest.xml",
-      found: hasManifest,
-      severity: "required"
-    },
-    {
-      id: "android-gradle",
-      label: "Gradle build file",
-      path: hasGradleKts ? "android/app/build.gradle.kts" : "android/app/build.gradle",
-      found: hasGradle,
-      severity: "required"
-    },
-    {
-      id: "android-signing",
-      label: "Release signing config",
-      path: "android/key.properties",
-      found: hasKeyProperties || hostSigningReady,
-      severity: "recommended"
+var needsApproval = (release) => release.platform === "android" && release.track === "production" && release.approvalStatus !== "approved";
+var lastAppleCheck = /* @__PURE__ */ new Map();
+async function syncRelease(releaseId) {
+  const release = getRelease(releaseId);
+  if (!release) return null;
+  const build = release.buildId ? getServerBuild(release.buildId) : null;
+  if (release.state === "BUILDING" && build) {
+    if (build.status === "success") {
+      for (const id of ["build", "sign", "test"]) transitionReleaseStage(releaseId, id, "success", { actor: "Build Engine" });
+      const approval = needsApproval(release);
+      updateRelease(releaseId, {
+        state: approval ? "READY_FOR_REVIEW" : "BUILT",
+        currentStageId: approval ? "approve" : "upload",
+        artifactPath: build.artifactPath,
+        artifactName: build.artifactName,
+        artifactSize: build.artifactSize,
+        commitSha: build.commitSha,
+        iosBundleId: build.bundleId ?? release.iosBundleId,
+        errorSummary: void 0
+      });
+    } else if (build.status === "failed" || build.status === "blocked" || build.status === "cancelled") {
+      const error = build.errorSummary || `Build was ${build.status}`;
+      transitionReleaseStage(releaseId, "build", "failed", {
+        nextState: build.status === "cancelled" ? "CANCELLED" : "FAILED",
+        actor: "Build Engine",
+        error
+      });
+      updateRelease(releaseId, { errorSummary: error });
     }
-  ];
-  const iosChecks = [
-    {
-      id: "ios-xcodeproj",
-      label: "Xcode project",
-      path: "ios/Runner.xcodeproj",
-      found: hasXcodeproj,
-      severity: "required"
-    },
-    {
-      id: "ios-podfile",
-      label: "Podfile",
-      path: "ios/Podfile",
-      found: hasPodfile,
-      severity: "recommended"
-    },
-    {
-      id: "ios-info-plist",
-      label: "Info.plist",
-      path: "ios/Runner/Info.plist",
-      found: hasInfoPlist,
-      severity: "required"
+  } else if (release.state === "UPLOADING" && !isProcessAlive(release.uploadPid)) {
+    const error = "AppFlow was restarted during the upload. Check the store before retrying, because the file may have arrived.";
+    transitionReleaseStage(releaseId, "upload", "failed", { nextState: "FAILED", error });
+    updateRelease(releaseId, { errorSummary: error });
+  } else if (release.platform === "ios" && release.storeProcessingStatus === "processing" && release.iosBundleId) {
+    if (Date.now() - (lastAppleCheck.get(releaseId) ?? 0) > 3e4) {
+      lastAppleCheck.set(releaseId, Date.now());
+      const state = await getAppleBuildState(release.iosBundleId, release.version, release.buildNumber).catch(() => null);
+      if (state === "VALID") updateStoreProcessingState(releaseId, "valid");
+      else if (state === "FAILED" || state === "INVALID") {
+        updateStoreProcessingState(releaseId, "failed", { error: "Apple rejected the build while processing it. Check the email Apple sent you." });
+      }
     }
-  ];
-  return {
-    framework,
-    hasAndroid: hasAndroidDir,
-    hasIOS: hasIosDir,
-    androidPackage,
-    iosBundleId,
-    currentVersion,
-    versionCode,
-    androidChecks,
-    iosChecks,
-    androidReadinessPct: hasAndroidDir ? scorePct(androidChecks) : 0,
-    iosReadinessPct: hasIosDir ? scorePct(iosChecks) : 0,
-    analyzedAt: (/* @__PURE__ */ new Date()).toISOString()
-  };
+  }
+  return getRelease(releaseId);
+}
+function updateStoreProcessingState(releaseId, status, details) {
+  const release = getRelease(releaseId);
+  if (!release) return null;
+  if (status === "processing") {
+    transitionReleaseStage(releaseId, "process", "running", {
+      nextState: "PROCESSING",
+      log: "Binary package uploaded. Waiting for store automated validation and processing..."
+    });
+    updateRelease(releaseId, { storeProcessingStatus: "processing" });
+  } else if (status === "valid") {
+    transitionReleaseStage(releaseId, "process", "success", {
+      log: "The store accepted the build."
+    });
+    if (release.track === "production") {
+      transitionReleaseStage(releaseId, "testing-track", "skipped");
+      transitionReleaseStage(releaseId, "production", "success", {
+        nextState: "RELEASED",
+        log: "Published to the production track. Google may review it before users see it."
+      });
+    } else if (release.track === "app-store") {
+      transitionReleaseStage(releaseId, "testing-track", "skipped");
+      transitionReleaseStage(releaseId, "review", "running", {
+        nextState: "READY_FOR_REVIEW",
+        log: "Build is in App Store Connect. Select it for this version and submit it for review there."
+      });
+    } else {
+      transitionReleaseStage(releaseId, "testing-track", "success", {
+        nextState: "READY_FOR_TESTING",
+        log: "Release is live on testing track."
+      });
+    }
+    updateRelease(releaseId, {
+      storeProcessingStatus: "valid",
+      ...details ? { storeLinks: { internalTestingUrl: details.internalTestingUrl, publicUrl: details.publicUrl } } : {}
+    });
+  } else if (status === "failed") {
+    transitionReleaseStage(releaseId, "process", "failed", {
+      nextState: "FAILED",
+      error: details?.error || "Store processing rejected the binary package."
+    });
+    updateRelease(releaseId, {
+      storeProcessingStatus: "failed",
+      errorSummary: details?.error
+    });
+  }
+  return getRelease(releaseId);
 }
 
 // src/lib/github/analyzer.ts
@@ -3124,59 +3342,45 @@ function extractIOSPermissions(infoPlistText) {
   }
   return permissions;
 }
-async function deepAnalyzeRepository(owner, repo, ref) {
-  const baseAnalysis = await analyzeRepository(owner, repo, ref);
-  const [
-    hasPrivacyPolicy,
-    hasFastlane,
-    hasAppIconAndroid,
-    hasAppIconIos,
-    hasExportOptions,
-    manifestText,
-    infoPlistText,
-    pubspecText,
-    gradleText,
-    ktsText
-  ] = await Promise.all([
-    pathExists(owner, repo, "PRIVACY.md", ref).then((p) => p || pathExists(owner, repo, "privacy-policy.md", ref)),
-    pathExists(owner, repo, "fastlane/Fastfile", ref).then((p) => p || pathExists(owner, repo, "android/fastlane/Fastfile", ref)),
-    pathExists(owner, repo, "android/app/src/main/res/mipmap-hdpi/ic_launcher.png", ref),
-    pathExists(owner, repo, "ios/Runner/Assets.xcassets/AppIcon.appiconset", ref),
-    pathExists(owner, repo, "ios/ExportOptions.plist", ref),
-    getFileText(owner, repo, "android/app/src/main/AndroidManifest.xml", ref),
-    getFileText(owner, repo, "ios/Runner/Info.plist", ref),
-    getFileText(owner, repo, "pubspec.yaml", ref),
-    getFileText(owner, repo, "android/app/build.gradle", ref),
-    getFileText(owner, repo, "android/app/build.gradle.kts", ref)
+async function deepAnalyzeRepository(owner, repo, ref, projectPath) {
+  const { files, layout, read, analysis: baseAnalysis } = await inspectRepository(owner, repo, ref, projectPath);
+  const { android, ios, framework } = layout;
+  const [manifestText, infoPlistText, gradleText] = await Promise.all([
+    read(android?.manifest),
+    read(ios?.infoPlist),
+    read(android?.buildFile)
   ]);
-  const androidPermissions = extractAndroidPermissions(manifestText);
-  const iosPermissions = extractIOSPermissions(infoPlistText);
+  const hasPrivacyPolicy = files.some((f) => /(^|\/)privacy([-_ ]?policy)?\.(md|txt|html)$/i.test(f));
+  const hasFastlane = files.some((f) => /(^|\/)fastlane\/Fastfile$/i.test(f));
+  const hasAppIconAndroid = files.some(
+    (f) => android && isInside(f, android.moduleDir) && /\/mipmap-[^/]+\/ic_launcher[^/]*$/.test(f)
+  );
+  const hasAppIconIos = files.some((f) => ios && isInside(f, ios.dir) && f.includes("AppIcon.appiconset/"));
   let androidPackageSource;
-  if (gradleText && /applicationId\s*[=\s]\s*["']([^"']+)["']/.test(gradleText)) {
-    androidPackageSource = "android/app/build.gradle (applicationId)";
-  } else if (ktsText && /applicationId\s*=\s*["']([^"']+)["']/.test(ktsText)) {
-    androidPackageSource = "android/app/build.gradle.kts (applicationId)";
-  } else if (manifestText && /package\s*=\s*["']([^"']+)["']/.test(manifestText)) {
-    androidPackageSource = "android/app/src/main/AndroidManifest.xml (package)";
+  if (gradleText && /applicationId\s*[=\s]\s*["']/.test(gradleText)) {
+    androidPackageSource = `${android.buildFile} (applicationId)`;
+  } else if (gradleText && /namespace\s*[=\s]\s*["']/.test(gradleText)) {
+    androidPackageSource = `${android.buildFile} (namespace)`;
+  } else if (baseAnalysis.androidPackage) {
+    androidPackageSource = `${android.manifest} (package)`;
   }
-  let iosBundleIdSource;
-  if (baseAnalysis.iosBundleId) {
-    iosBundleIdSource = "ios/Runner.xcodeproj/project.pbxproj (PRODUCT_BUNDLE_IDENTIFIER)";
-  }
+  const iosBundleIdSource = baseAnalysis.iosBundleId ? `${ios.xcodeproj} (PRODUCT_BUNDLE_IDENTIFIER)` : void 0;
   const missingFiles = [
-    {
-      id: "pubspec",
-      path: "pubspec.yaml",
-      category: "flutter",
-      label: "Flutter Configuration",
-      found: Boolean(pubspecText),
-      severity: "required",
-      impact: "Defines Flutter dependencies, app version, and build number.",
-      canBuildAnyway: false
-    },
+    ...framework === "flutter" ? [
+      {
+        id: "pubspec",
+        path: "pubspec.yaml",
+        category: "flutter",
+        label: "Flutter Configuration",
+        found: true,
+        severity: "required",
+        impact: "Defines Flutter dependencies, app version, and build number.",
+        canBuildAnyway: false
+      }
+    ] : [],
     {
       id: "android-dir",
-      path: "android/",
+      path: android?.gradleRoot || "android/",
       category: "android",
       label: "Android Project Directory",
       found: baseAnalysis.hasAndroid,
@@ -3186,7 +3390,7 @@ async function deepAnalyzeRepository(owner, repo, ref) {
     },
     {
       id: "android-gradle",
-      path: "android/app/build.gradle",
+      path: android?.buildFile ?? "build.gradle",
       category: "android",
       label: "Android Build Script",
       found: baseAnalysis.androidChecks.some((c) => c.id === "android-gradle" && c.found),
@@ -3196,17 +3400,17 @@ async function deepAnalyzeRepository(owner, repo, ref) {
     },
     {
       id: "android-manifest",
-      path: "android/app/src/main/AndroidManifest.xml",
+      path: android?.manifest ?? "src/main/AndroidManifest.xml",
       category: "android",
       label: "Android Manifest",
-      found: Boolean(manifestText),
+      found: Boolean(android?.manifest),
       severity: "required",
       impact: "Defines application activities, permissions, and app name.",
       canBuildAnyway: false
     },
     {
       id: "android-icon",
-      path: "android/app/src/main/res/mipmap-*/ic_launcher.png",
+      path: "src/main/res/mipmap-*/ic_launcher",
       category: "android",
       label: "Android Launcher Icon",
       found: hasAppIconAndroid,
@@ -3216,7 +3420,7 @@ async function deepAnalyzeRepository(owner, repo, ref) {
     },
     {
       id: "ios-dir",
-      path: "ios/",
+      path: ios?.dir || "ios/",
       category: "ios",
       label: "iOS Project Directory",
       found: baseAnalysis.hasIOS,
@@ -3226,7 +3430,7 @@ async function deepAnalyzeRepository(owner, repo, ref) {
     },
     {
       id: "ios-xcodeproj",
-      path: "ios/Runner.xcodeproj",
+      path: ios?.xcodeproj ?? "*.xcodeproj",
       category: "ios",
       label: "Xcode Project File",
       found: baseAnalysis.iosChecks.some((c) => c.id === "ios-xcodeproj" && c.found),
@@ -3236,17 +3440,17 @@ async function deepAnalyzeRepository(owner, repo, ref) {
     },
     {
       id: "ios-info-plist",
-      path: "ios/Runner/Info.plist",
+      path: ios?.infoPlist ?? "Info.plist",
       category: "ios",
       label: "iOS Info.plist",
-      found: Boolean(infoPlistText),
+      found: Boolean(ios?.infoPlist || ios?.generatesInfoPlist),
       severity: "required",
       impact: "Configures bundle display name, permissions descriptions, and capabilities.",
       canBuildAnyway: false
     },
     {
       id: "ios-icon",
-      path: "ios/Runner/Assets.xcassets/AppIcon.appiconset",
+      path: "Assets.xcassets/AppIcon.appiconset",
       category: "ios",
       label: "iOS App Icon Asset Catalog",
       found: hasAppIconIos,
@@ -3275,11 +3479,14 @@ async function deepAnalyzeRepository(owner, repo, ref) {
       canBuildAnyway: true
     }
   ];
-  const buildChecks = missingFiles.filter((m) => m.severity === "required");
+  const targeted = missingFiles.filter(
+    (m) => (m.category !== "android" || android || !ios) && (m.category !== "ios" || ios || !android)
+  );
+  const buildChecks = targeted.filter((m) => m.severity === "required");
   const buildReadinessPct = buildChecks.length === 0 ? 100 : Math.round(
     buildChecks.filter((c) => c.found).length / buildChecks.length * 100
   );
-  const storeChecks = missingFiles;
+  const storeChecks = targeted;
   const storeReadinessPct = storeChecks.length === 0 ? 100 : Math.round(
     storeChecks.filter((c) => c.found).length / storeChecks.length * 100
   );
@@ -3287,8 +3494,8 @@ async function deepAnalyzeRepository(owner, repo, ref) {
     ...baseAnalysis,
     missingFiles,
     detectedPermissions: {
-      android: androidPermissions,
-      ios: iosPermissions
+      android: extractAndroidPermissions(manifestText),
+      ios: extractIOSPermissions(infoPlistText)
     },
     packageProvenance: {
       androidPackageSource,
@@ -3300,8 +3507,8 @@ async function deepAnalyzeRepository(owner, repo, ref) {
 }
 
 // src/cli/client.ts
-var GLOBAL_CONFIG_DIR = import_path14.default.join(import_os4.default.homedir(), ".appflow");
-var GLOBAL_CONFIG_FILE = import_path14.default.join(GLOBAL_CONFIG_DIR, "config.json");
+var GLOBAL_CONFIG_DIR = import_path17.default.join(import_os5.default.homedir(), ".appflow");
+var GLOBAL_CONFIG_FILE = import_path17.default.join(GLOBAL_CONFIG_DIR, "config.json");
 function loadCLIConfig() {
   const config = {
     apiUrl: process.env.APPFLOW_API_URL,
@@ -3309,9 +3516,9 @@ function loadCLIConfig() {
     githubToken: process.env.GITHUB_TOKEN,
     mode: process.env.APPFLOW_MODE || "local"
   };
-  if (import_fs15.default.existsSync(GLOBAL_CONFIG_FILE)) {
+  if (import_fs19.default.existsSync(GLOBAL_CONFIG_FILE)) {
     try {
-      const raw = import_fs15.default.readFileSync(GLOBAL_CONFIG_FILE, "utf-8");
+      const raw = import_fs19.default.readFileSync(GLOBAL_CONFIG_FILE, "utf-8");
       const parsed = JSON.parse(raw);
       return { ...parsed, ...config };
     } catch {
@@ -3321,12 +3528,12 @@ function loadCLIConfig() {
 }
 function saveCLIConfig(newConfig) {
   try {
-    if (!import_fs15.default.existsSync(GLOBAL_CONFIG_DIR)) {
-      import_fs15.default.mkdirSync(GLOBAL_CONFIG_DIR, { recursive: true });
+    if (!import_fs19.default.existsSync(GLOBAL_CONFIG_DIR)) {
+      import_fs19.default.mkdirSync(GLOBAL_CONFIG_DIR, { recursive: true });
     }
     const current = loadCLIConfig();
     const merged = { ...current, ...newConfig };
-    import_fs15.default.writeFileSync(GLOBAL_CONFIG_FILE, JSON.stringify(merged, null, 2), "utf-8");
+    import_fs19.default.writeFileSync(GLOBAL_CONFIG_FILE, JSON.stringify(merged, null, 2), "utf-8");
   } catch (err) {
     console.error("Failed to save CLI config:", err);
   }
@@ -3477,7 +3684,7 @@ var AppFlowClient = class {
       const data = await res.json();
       return data.release || null;
     }
-    return getRelease(id);
+    return syncRelease(id);
   }
   async triggerRelease(params) {
     if (this.isRemote && this.config.apiUrl) {
@@ -3499,15 +3706,19 @@ var AppFlowClient = class {
       track: params.track || (params.platform === "ios" ? "testflight" : "internal-testing"),
       version: params.version,
       buildNumber: params.buildNumber,
-      actor: params.actor || "appflow-cli"
+      actor: params.actor || "appflow-cli",
+      projectPath: params.projectPath
     });
   }
   async advanceRelease(releaseId) {
     if (this.isRemote && this.config.apiUrl) {
-      const res = await fetch(`${this.config.apiUrl}/api/releases/${encodeURIComponent(releaseId)}/advance`, {
-        method: "POST"
+      const res = await fetch(`${this.config.apiUrl}/api/releases/${encodeURIComponent(releaseId)}/transition`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "advance-to-build", actor: "appflow-cli" })
       });
-      return res.json();
+      const data = await res.json();
+      return { success: res.ok, ...data };
     }
     return advanceReleaseToBuild(releaseId, "appflow-cli");
   }
@@ -3531,7 +3742,7 @@ async function runDoctorCommand(client, isJson) {
 ${colors.bold}${colors.brightCyan}=== System Diagnostics & Toolchain Doctor ===${colors.reset}
 `);
   const { toolchain, credentials } = data;
-  const tools = toolchain?.tools || {};
+  const tools = toolchain?.tools ?? {};
   const toolchainRows = [
     [
       "Node.js Runtime",
@@ -3784,10 +3995,11 @@ ${colors.bold}${colors.brightCyan}Build Details: ${build.id}${colors.reset}
       process.exit(1);
     }
     const platform = flags.platform || "android";
-    const branch = flags.branch || "main";
-    const mode = flags.mode || (platform === "ios" ? "release-ipa" : "release-aab");
+    const branch = flags.branch || app.analysis?.branch || "main";
+    const requestedMode = flags.mode === "local" || flags.mode === "remote" ? void 0 : flags.mode;
+    const mode = requestedMode || (platform === "ios" ? "release-ipa" : "release-aab");
     const version = flags.version || app.version || "1.0.0";
-    const buildNumber = flags.buildNumber ? Number(flags.buildNumber) : (app.androidBuildNumber || 1) + 1;
+    const buildNumber = flags.buildNumber ? Number(flags.buildNumber) : ((platform === "ios" ? app.iosBuildNumber : app.androidBuildNumber) || 1) + 1;
     console.log(
       `${badge(`Triggering ${platform.toUpperCase()} build for ${app.name} (${branch})...`, "info")}`
     );
@@ -3799,7 +4011,8 @@ ${colors.bold}${colors.brightCyan}Build Details: ${build.id}${colors.reset}
       platform,
       buildMode: mode,
       version,
-      buildNumber
+      buildNumber,
+      projectPath: app.analysis?.projectPath
     });
     if (isJson) {
       console.log(JSON.stringify(build, null, 2));
@@ -3917,8 +4130,8 @@ ${colors.bold}${colors.brightCyan}Release Details: ${release.id}${colors.reset}
     const platform = flags.platform || "android";
     const track = flags.track || (platform === "ios" ? "testflight" : "internal-testing");
     const version = flags.version || app.version || "1.0.0";
-    const buildNumber = flags.buildNumber ? Number(flags.buildNumber) : (app.androidBuildNumber || 1) + 1;
-    const branch = flags.branch || "main";
+    const buildNumber = flags.buildNumber ? Number(flags.buildNumber) : ((platform === "ios" ? app.iosBuildNumber : app.androidBuildNumber) || 1) + 1;
+    const branch = flags.branch || app.analysis?.branch || "main";
     console.log(`${badge(`Initializing release pipeline for ${app.name} (${platform.toUpperCase()})...`, "info")}`);
     const release = await client.triggerRelease({
       appId: app.id,
@@ -3929,7 +4142,8 @@ ${colors.bold}${colors.brightCyan}Release Details: ${release.id}${colors.reset}
       track,
       version,
       buildNumber,
-      actor: flags.actor || "CLI"
+      actor: flags.actor || "CLI",
+      projectPath: app.analysis?.projectPath
     });
     if (isJson) {
       console.log(JSON.stringify(release, null, 2));
@@ -4170,7 +4384,7 @@ ${colors.bold}EXAMPLES${colors.reset}
 }
 async function main(argv = process.argv.slice(2)) {
   const { positional, flags } = parseArgs(argv);
-  if (flags.version || flags.v) {
+  if (flags.version === true || flags.v || flags.version && positional.length === 0) {
     console.log(`appflow-cli v${VERSION}`);
     return;
   }
@@ -4182,7 +4396,8 @@ async function main(argv = process.argv.slice(2)) {
   const isJson = Boolean(flags.json);
   const client = new AppFlowClient({
     apiUrl: flags.url,
-    mode: flags.mode
+    // --mode also selects the build format (builds trigger --mode debug-apk).
+    mode: flags.mode === "local" || flags.mode === "remote" ? flags.mode : void 0
   });
   try {
     switch (command.toLowerCase()) {

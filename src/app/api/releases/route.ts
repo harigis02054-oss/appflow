@@ -34,6 +34,7 @@ export async function POST(request: NextRequest) {
       buildNumber,
       androidPackage,
       iosBundleId,
+      projectPath,
       actor,
     } = body;
 
@@ -58,6 +59,7 @@ export async function POST(request: NextRequest) {
       buildNumber: Number(buildNumber),
       androidPackage,
       iosBundleId,
+      projectPath,
       actor: actor || "User",
     });
 

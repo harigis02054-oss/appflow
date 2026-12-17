@@ -471,16 +471,16 @@ export function AddApiModal({
 
   // --- Handlers: Keystore ---
   async function saveKeystore() {
-    if (!ksPath.trim() || !ksPassword.trim() || !ksAlias.trim()) {
+    if (!ksPassword.trim() || !ksAlias.trim()) {
       setAlert({
         type: "error",
-        message: "Keystore path, password, and alias are required.",
+        message: "Keystore password and alias are required.",
       });
       return;
     }
     setKsSaving(true);
     setLocalVault({
-      ANDROID_KEYSTORE_PATH: ksPath.trim(),
+      ...(ksPath.trim() ? { ANDROID_KEYSTORE_PATH: ksPath.trim() } : {}),
       ANDROID_KEYSTORE_PASSWORD: ksPassword.trim(),
       ANDROID_KEY_ALIAS: ksAlias.trim(),
       ...(ksKeyPassword ? { ANDROID_KEY_PASSWORD: ksKeyPassword.trim() } : {}),
@@ -620,9 +620,9 @@ export function AddApiModal({
         <div className="flex items-start gap-3 p-3.5 rounded-xl bg-blue-50/70 dark:bg-blue-500/10 border border-blue-100 dark:border-blue-500/30 text-[12.5px] text-slate-700 dark:text-slate-300">
           <ShieldCheck className="w-4 h-4 text-[#0071E3] dark:text-blue-400 shrink-0 mt-0.5" />
           <div>
-            <span className="font-bold text-slate-900 dark:text-white">Encrypted Server Vault:</span>{" "}
+            <span className="font-bold text-slate-900 dark:text-white">Where keys are kept:</span>{" "}
             <span className="text-slate-600 dark:text-slate-400">
-              Credentials are stored securely in backend server environment (<code className="mono text-slate-800 dark:text-slate-200 bg-white dark:bg-[#181c26] px-1.5 py-0.5 rounded border border-blue-200 dark:border-blue-500/30">.env.local</code>). Client browsers never receive your raw private keys.
+              On this server and in this browser, unencrypted. Only use AppFlow on a computer you trust.
             </span>
           </div>
         </div>
@@ -1147,7 +1147,7 @@ export function AddApiModal({
             <div className="space-y-3">
               <div>
                 <label className="text-[12.5px] font-bold text-slate-800 dark:text-slate-200 block mb-1">
-                  Keystore File Path (.jks / .keystore)
+                  Keystore File Path (leave blank if you added the file under Add key files)
                 </label>
                 <input
                   type="text"
@@ -1198,7 +1198,7 @@ export function AddApiModal({
                 variant="primary"
                 onClick={saveKeystore}
                 loading={ksSaving}
-                disabled={!ksPath || !ksPassword || !ksAlias}
+                disabled={!ksPassword || !ksAlias}
               >
                 Save Keystore Configuration
               </Button>

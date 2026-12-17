@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { PageShell } from "@/components/PageShell";
 import { Button, Toast } from "@/components/ui";
 import { AddApiModal } from "@/components/AddApiModal";
+import { KeyFilesUpload } from "@/components/KeyFilesUpload";
 import { ToolchainStatus } from "@/lib/build/preflight";
 import { getReleases } from "@/lib/storage/releases";
 import {
@@ -132,7 +133,7 @@ export default function CredentialsPage() {
           return {
             ...s,
             configured: isConfigured,
-            valid: isConfigured,
+            valid: Boolean(gh.valid),
             extraInfo: isConfigured
               ? p.github?.maskedToken
                 ? `PAT: ${p.github.maskedToken}`
@@ -148,8 +149,10 @@ export default function CredentialsPage() {
           return {
             ...s,
             configured: isConfigured,
-            valid: Boolean(gp.valid || isConfigured),
-            extraInfo: email
+            valid: Boolean(gp.valid),
+            extraInfo: gp.configured && !gp.valid && gp.error
+              ? `Google rejected this key: ${gp.error}`
+              : email
               ? `Service Account: ${email}`
               : isConfigured
               ? "Service Account configured"
@@ -164,9 +167,11 @@ export default function CredentialsPage() {
           return {
             ...s,
             configured: isConfigured,
-            valid: Boolean(ap.valid || isConfigured),
-            extraInfo: isConfigured
-              ? `Authenticated Issuer: ${issuer || p.apple?.keyId || "Active"}`
+            valid: Boolean(ap.valid),
+            extraInfo: ap.configured && !ap.valid && ap.error
+              ? `Apple rejected this key: ${ap.error}`
+              : isConfigured
+              ? `Issuer: ${issuer || p.apple?.keyId || "Active"}`
               : ap.error
               ? `Notice: ${ap.error}`
               : undefined,
@@ -178,7 +183,7 @@ export default function CredentialsPage() {
           return {
             ...s,
             configured: isConfigured,
-            valid: Boolean(sign.valid || isConfigured),
+            valid: Boolean(sign.valid),
             extraInfo: isConfigured
               ? `Alias: ${alias || "Configured"}`
               : "Awaiting keystore file and password configuration",
@@ -190,7 +195,7 @@ export default function CredentialsPage() {
           return {
             ...s,
             configured: isConfigured,
-            valid: Boolean(sp.valid || isConfigured),
+            valid: Boolean(sp.valid),
             extraInfo: isConfigured
               ? `Project: ${ref || "Connected"}`
               : sp.configured
@@ -352,6 +357,7 @@ export default function CredentialsPage() {
         </div>
       }
     >
+      <KeyFilesUpload onSaved={load} />
       {/* Toast alert */}
       {toast && (
         <Toast
@@ -380,10 +386,10 @@ export default function CredentialsPage() {
             </div>
             <div>
               <h2 className="text-[15px] font-bold text-slate-900 dark:text-slate-100 font-sans">
-                KMS Encrypted Credential Vault
+                Credential Vault
               </h2>
               <p className="text-[13px] text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed max-w-2xl">
-                Store keys and signing credentials live strictly on the server (<code className="mono text-slate-800 dark:text-slate-200 bg-slate-100 dark:bg-[#181c26] px-1.5 py-0.5 rounded border border-slate-200 dark:border-[#262c3b]">.env.local</code>). Build workers inject ephemeral secrets during compilation and sweep them immediately on completion.
+                Keys are saved on this server and, so they survive restarts, in this browser. They are not encrypted, so only use AppFlow on a computer you trust. Signing files are removed from the build folder after each build.
               </p>
             </div>
           </div>

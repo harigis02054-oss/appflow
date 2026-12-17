@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { syncEnvFromRequest } from "@/lib/credentials/manager";
 import fs from "fs";
 import path from "path";
 import {
@@ -16,6 +17,7 @@ import {
 
 export async function POST(req: Request) {
   try {
+    syncEnvFromRequest(req);
     const body = await req.json();
     const { buildId, packageName, track, releaseNotes, simulateIfUnregistered, expectedPackageName } = body;
 
@@ -106,6 +108,13 @@ export async function POST(req: Request) {
         track,
         build: updated,
       });
+    }
+
+    if (build.buildMode !== "release-aab") {
+      return NextResponse.json(
+        { error: "Google Play only accepts Release AAB builds. Build this app again with the Release AAB format." },
+        { status: 400 }
+      );
     }
 
     // ── LIVE PRODUCTION ARTIFACT PUBLISHING ──────────────────────────────────

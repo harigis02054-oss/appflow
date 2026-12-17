@@ -9,7 +9,7 @@ describe("AppFlow CLI Interface", () => {
   beforeEach(() => {
     logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
     errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    exitSpy = vi.spyOn(process, "exit").mockImplementation((() => {}) as any);
+    exitSpy = vi.spyOn(process, "exit").mockImplementation((() => {}) as unknown as typeof process.exit);
   });
 
   afterEach(() => {

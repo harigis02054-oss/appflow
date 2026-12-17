@@ -7,7 +7,7 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const overview = getTestingOverview(id);
+    const overview = await getTestingOverview(id);
     return NextResponse.json(overview);
   } catch (err) {
     return NextResponse.json(
@@ -24,7 +24,7 @@ export async function POST(
   try {
     const { id } = await params;
     const body = await req.json();
-    const updated = updateTestingSettings(id, {
+    const updated = await updateTestingSettings(id, {
       startDate: body.startDate,
       storeLinks: body.storeLinks,
     });

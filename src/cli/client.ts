@@ -1,12 +1,12 @@
 import fs from "fs";
 import path from "path";
 import os from "os";
-import type { AppRecord, ReleaseModel } from "../lib/types";
+import type { AppRecord, ReleaseModel, ReleaseTrack } from "../lib/types";
 import { getStorageProvider } from "../lib/storage/provider";
 import { listServerBuilds, getServerBuild, getServerLogs, type ServerBuildRecord } from "../lib/build/store";
 import { runBuildPipeline, StartBuildParams } from "../lib/build/engine";
-import { listReleases, getRelease, deleteRelease } from "../lib/release/store";
-import { createReleasePipeline, advanceReleaseToBuild, transitionReleaseStage } from "../lib/release/orchestrator";
+import { listReleases } from "../lib/release/store";
+import { createReleasePipeline, advanceReleaseToBuild, syncRelease } from "../lib/release/orchestrator";
 import { inspectSystemToolchain, type ToolchainStatus } from "../lib/build/preflight";
 import { getMaskedCredentialsStatus, type CredentialStatusResponse } from "../lib/credentials/manager";
 import { deepAnalyzeRepository } from "../lib/github/analyzer";
@@ -195,7 +195,7 @@ export class AppFlowClient {
       const res = await fetch(`${this.config.apiUrl}/api/builds/${encodeURIComponent(id)}/logs`);
       const data = await res.json();
       if (Array.isArray(data.lines)) {
-        return data.lines.map((l: any) => `[${l.timestamp?.slice(11, 19) || ""}] [${l.level?.toUpperCase() || "INFO"}] ${l.message}`).join("\n");
+        return data.lines.map((l: { timestamp?: string; level?: string; message: string }) => `[${l.timestamp?.slice(11, 19) || ""}] [${l.level?.toUpperCase() || "INFO"}] ${l.message}`).join("\n");
       }
       return data.logs || "";
     }
@@ -223,7 +223,7 @@ export class AppFlowClient {
       const data = await res.json();
       return data.release || null;
     }
-    return getRelease(id);
+    return syncRelease(id);
   }
 
   async triggerRelease(params: {
@@ -236,6 +236,7 @@ export class AppFlowClient {
     version: string;
     buildNumber: number;
     actor?: string;
+    projectPath?: string;
   }): Promise<ReleaseModel> {
     if (this.isRemote && this.config.apiUrl) {
       const res = await fetch(`${this.config.apiUrl}/api/releases`, {
@@ -253,19 +254,23 @@ export class AppFlowClient {
       repositoryId: params.repositoryId,
       branch: params.branch || "main",
       platform: params.platform,
-      track: (params.track || (params.platform === "ios" ? "testflight" : "internal-testing")) as any,
+      track: (params.track || (params.platform === "ios" ? "testflight" : "internal-testing")) as ReleaseTrack,
       version: params.version,
       buildNumber: params.buildNumber,
       actor: params.actor || "appflow-cli",
+      projectPath: params.projectPath,
     });
   }
 
   async advanceRelease(releaseId: string): Promise<{ success: boolean; buildId?: string; error?: string }> {
     if (this.isRemote && this.config.apiUrl) {
-      const res = await fetch(`${this.config.apiUrl}/api/releases/${encodeURIComponent(releaseId)}/advance`, {
+      const res = await fetch(`${this.config.apiUrl}/api/releases/${encodeURIComponent(releaseId)}/transition`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "advance-to-build", actor: "appflow-cli" }),
       });
-      return res.json();
+      const data = await res.json();
+      return { success: res.ok, ...data };
     }
     return advanceReleaseToBuild(releaseId, "appflow-cli");
   }

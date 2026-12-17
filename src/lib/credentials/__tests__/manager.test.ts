@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { execSync, spawnSync } from "child_process";
 import fs from "fs";
 import {
+  syncEnvFromVault,
   maskString,
   getMaskedCredentialsStatus,
   testGitToken,
@@ -133,6 +134,15 @@ describe("Credentials Manager", () => {
       expect(res.valid).toBe(false);
       expect(res.error).toContain("required");
     });
+  });
+
+  it("only lets web requests set credentials", () => {
+    const path = process.env.PATH;
+    syncEnvFromVault({ PATH: "/evil", FLUTTER_BIN_PATH: "/evil/flutter", APPLE_ISSUER_ID: "issuer" });
+    expect(process.env.PATH).toBe(path);
+    expect(process.env.FLUTTER_BIN_PATH).toBeUndefined();
+    expect(process.env.APPLE_ISSUER_ID).toBe("issuer");
+    delete process.env.APPLE_ISSUER_ID;
   });
 });
 

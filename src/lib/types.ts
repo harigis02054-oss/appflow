@@ -9,6 +9,7 @@ export type ProjectFramework =
   | "react-native"
   | "native-android"
   | "native-ios"
+  | "native"
   | "unknown";
 
 export type ReadinessStatus = "ready" | "warning" | "blocked";
@@ -33,6 +34,12 @@ export interface RepositoryAnalysis {
   iosChecks: RequiredFileCheck[];
   androidReadinessPct: number;
   iosReadinessPct: number;
+  /** Folder of the app inside the repository; "" is the repository root. */
+  projectPath?: string;
+  /** Every app folder found, when the repository holds more than one. */
+  projectPaths?: string[];
+  /** Branch that was analyzed. */
+  branch?: string;
   analyzedAt: string; // ISO timestamp
 }
 
@@ -205,6 +212,9 @@ export interface ReleaseModel {
   artifactChecksum?: string;
   androidPackage?: string;
   iosBundleId?: string;
+  projectPath?: string;
+  /** Server process doing the upload, so a restart can be detected. */
+  uploadPid?: number;
   isSimulated: boolean;
   changeSummary?: {
     previousVersion?: string;

@@ -32,7 +32,7 @@ export function PublishModal({
   const isIos = buildPlatform === "ios";
   const [track, setTrack] = useState<ReleaseTrack>("internal-testing");
   const [packageName, setPackageName] = useState(
-    app.androidPackage || `com.${app.name.toLowerCase().replace(/[^a-z0-9]/g, "")}.app`
+    app.androidPackage || ""
   );
   const [releaseNotes, setReleaseNotes] = useState(
     `AppFlow release v${app.version} (Build #${app.androidBuildNumber})`
@@ -54,15 +54,13 @@ export function PublishModal({
 
           if (platform === "ios") {
             setTrack("testflight");
-            setPackageName(app.iosBundleId || "com.quickdrop.quickdrop");
+            setPackageName(data.build.bundleId || app.iosBundleId || "");
             setReleaseNotes(
               `AppFlow iOS release v${app.version} (Build #${app.iosBuildNumber || 1})`
             );
           } else {
             setTrack("internal-testing");
-            setPackageName(
-              app.androidPackage || `com.${app.name.toLowerCase().replace(/[^a-z0-9]/g, "")}.app`
-            );
+            setPackageName(app.androidPackage || "");
             setReleaseNotes(
               `AppFlow release v${app.version} (Build #${app.androidBuildNumber})`
             );
@@ -102,6 +100,7 @@ export function PublishModal({
             packageName,
             track,
             releaseNotes,
+            expectedPackageName: app.androidPackage,
             simulateIfUnregistered: allowSimulation,
           };
 
@@ -211,7 +210,7 @@ export function PublishModal({
                     {
                       id: "app-store",
                       label: "App Store",
-                      desc: "Production submission",
+                      desc: "Upload; submit for review in App Store Connect",
                     },
                   ].map((t) => (
                     <button
@@ -275,6 +274,7 @@ export function PublishModal({
               type="text"
               value={packageName}
               onChange={(e) => setPackageName(e.target.value)}
+              readOnly={isIos}
               className="w-full bg-slate-50 dark:bg-[#141722] border border-slate-200 dark:border-[#262c3b] rounded-xl px-3.5 py-2.5 text-[13px] text-slate-900 dark:text-slate-100 font-mono focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
               placeholder={isIos ? "com.example.app" : "com.example.app"}
             />
@@ -313,7 +313,7 @@ export function PublishModal({
           <Button variant="secondary" onClick={onClose} disabled={publishing}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={handlePublish} disabled={publishing}>
+          <Button variant="primary" onClick={handlePublish} disabled={publishing || !packageName}>
             <Send className="w-3.5 h-3.5 mr-1.5 inline" />
             {publishing
               ? `Publishing to ${isIos ? "TestFlight" : "Google Play"}...`

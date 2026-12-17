@@ -15,7 +15,7 @@ describe("Testing & Distribution Engine (Phase 6)", () => {
   });
 
   describe("computeClosedTestingPrerequisites", () => {
-    it("reports incomplete when under 12 testers", () => {
+    it("reports incomplete when under 12 testers", async () => {
       const testers: TesterRecord[] = [
         { id: "1", email: "t1@test.com", groupName: "alpha", addedAt: new Date().toISOString(), status: "active" },
         { id: "2", email: "t2@test.com", groupName: "alpha", addedAt: new Date().toISOString(), status: "active" },
@@ -29,7 +29,7 @@ describe("Testing & Distribution Engine (Phase 6)", () => {
       expect(res.statusSummary).toContain("10 more testers needed");
     });
 
-    it("reports incomplete when 12 testers enrolled but fewer than 14 days elapsed", () => {
+    it("reports incomplete when 12 testers enrolled but fewer than 14 days elapsed", async () => {
       const testers: TesterRecord[] = Array.from({ length: 14 }).map((_, i) => ({
         id: `id_${i}`,
         email: `tester_${i}@example.com`,
@@ -48,7 +48,7 @@ describe("Testing & Distribution Engine (Phase 6)", () => {
       expect(res.statusSummary).toContain("9 days remaining");
     });
 
-    it("reports eligible for production when 12+ testers and 14+ continuous days elapsed", () => {
+    it("reports eligible for production when 12+ testers and 14+ continuous days elapsed", async () => {
       const testers: TesterRecord[] = Array.from({ length: 12 }).map((_, i) => ({
         id: `id_${i}`,
         email: `tester_${i}@domain.com`,
@@ -71,7 +71,7 @@ describe("Testing & Distribution Engine (Phase 6)", () => {
   describe("addTester and removeTester", () => {
     const testAppId = "test_app_123";
 
-    it("adds tester to group and recalculates group tester count", () => {
+    it("adds tester to group and recalculates group tester count", async () => {
       const tester = addTester(testAppId, {
         email: "alice@company.com",
         groupName: "Internal Testers",
@@ -82,35 +82,35 @@ describe("Testing & Distribution Engine (Phase 6)", () => {
       expect(tester.email).toBe("alice@company.com");
       expect(tester.groupName).toBe("Internal Testers");
 
-      const overview = getTestingOverview(testAppId);
+      const overview = await getTestingOverview(testAppId);
       const group = overview.groups.find((g) => g.name === "Internal Testers");
       expect(group).toBeDefined();
       expect(group?.testerCount).toBe(1);
       expect(group?.testers[0].email).toBe("alice@company.com");
     });
 
-    it("deduplicates tester when added multiple times with different casing", () => {
+    it("deduplicates tester when added multiple times with different casing", async () => {
       addTester(testAppId, { email: "bob@company.com", groupName: "Internal Testers" });
       addTester(testAppId, { email: "BOB@COMPANY.COM", groupName: "Internal Testers" });
 
-      const overview = getTestingOverview(testAppId);
+      const overview = await getTestingOverview(testAppId);
       const group = overview.groups.find((g) => g.name === "Internal Testers");
       expect(group?.testerCount).toBe(1);
     });
 
-    it("removes tester by ID", () => {
+    it("removes tester by ID", async () => {
       const tester = addTester(testAppId, { email: "charlie@company.com", groupName: "Internal Testers" });
-      expect(getTestingOverview(testAppId).groups[0].testerCount).toBeGreaterThanOrEqual(1);
+      expect((await getTestingOverview(testAppId)).groups[0].testerCount).toBeGreaterThanOrEqual(1);
 
       const removed = removeTester(testAppId, tester.id);
       expect(removed).toBe(true);
 
-      const overview = getTestingOverview(testAppId);
+      const overview = await getTestingOverview(testAppId);
       const found = overview.groups.some((g) => g.testers.some((t) => t.id === tester.id));
       expect(found).toBe(false);
     });
 
-    it("creates custom tester group", () => {
+    it("creates custom tester group", async () => {
       const group = createTesterGroup(testAppId, {
         name: "Security Red Team",
         platform: "ios",
@@ -122,7 +122,7 @@ describe("Testing & Distribution Engine (Phase 6)", () => {
       expect(group.platform).toBe("ios");
       expect(group.optInUrl).toBe("https://testflight.apple.com/join/security");
 
-      const overview = getTestingOverview(testAppId);
+      const overview = await getTestingOverview(testAppId);
       expect(overview.groups.some((g) => g.id === group.id)).toBe(true);
     });
   });

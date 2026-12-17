@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { syncEnvFromRequest } from "@/lib/credentials/manager";
 import { retryReleasePipeline } from "@/lib/release/orchestrator";
 
 export const dynamic = "force-dynamic";
@@ -8,6 +9,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    syncEnvFromRequest(request);
     const { id } = await params;
     const body = await request.json().catch(() => ({}));
     const actor = body.actor || "User";

@@ -3,6 +3,9 @@ import path from "path";
 import crypto from "crypto";
 import { spawnSync } from "child_process";
 import { getServiceAccount } from "../google-play/client";
+import { getAppleConfig } from "../apple/client";
+import { getKeystoreConfig } from "../build/signing";
+import { findAppleKeyFile, findKeyFiles } from "./key-files";
 import { generateAppleJWT } from "../apple/client";
 
 const ENV_LOCAL_PATH = path.join(process.cwd(), ".env.local");
@@ -93,9 +96,12 @@ export function parseVaultCookie(cookieHeader?: string | null): Record<string, s
   }
 }
 
+// The vault arrives with web requests, so it may only set credentials, never PATH, JAVA_HOME and the like.
+const VAULT_KEY = /^(GITHUB_TOKEN|(GOOGLE_SERVICE_ACCOUNT|APPLE|ANDROID_KEY|SUPABASE|NEXT_PUBLIC_SUPABASE)[A-Z0-9_]*)$/;
+
 export function syncEnvFromVault(vault: Record<string, string>): void {
   for (const [key, val] of Object.entries(vault)) {
-    if (val && typeof val === "string") {
+    if (VAULT_KEY.test(key) && val && typeof val === "string") {
       process.env[key] = val;
     }
   }
@@ -155,28 +161,11 @@ export function syncEnvFromDisk(): void {
     }
   } catch {}
 
-  // Auto-discover keys in adjacent API_Keys directory if paths are missing or broken
-  const defaultKeysDir = path.join(process.cwd(), "../API_Keys");
-  if (fs.existsSync(defaultKeysDir)) {
-    try {
-      const files = fs.readdirSync(defaultKeysDir);
-      if (!process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH || !fs.existsSync(process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH)) {
-        const saFile = files.find((f) => f.endsWith(".json") && (f.includes("play") || f.includes("service") || f.includes("google")));
-        if (saFile) process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH = path.join(defaultKeysDir, saFile);
-      }
-      if (!process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH || !fs.existsSync(process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH)) {
-        const p12File = files.find((f) => (f.endsWith(".p12") || f.endsWith(".pfx")) && (f.includes("play") || f.includes("service") || f.includes("google")));
-        if (p12File) process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH = path.join(defaultKeysDir, p12File);
-      }
-      if (!process.env.ANDROID_KEYSTORE_PATH || !fs.existsSync(process.env.ANDROID_KEYSTORE_PATH)) {
-        const ksFile = files.find((f) => f.endsWith(".jks") || f.endsWith(".keystore"));
-        if (ksFile) process.env.ANDROID_KEYSTORE_PATH = path.join(defaultKeysDir, ksFile);
-      }
-      if (!process.env.APPLE_PRIVATE_KEY_PATH || !fs.existsSync(process.env.APPLE_PRIVATE_KEY_PATH)) {
-        const p8File = files.find((f) => f.endsWith(".p8"));
-        if (p8File) process.env.APPLE_PRIVATE_KEY_PATH = path.join(defaultKeysDir, p8File);
-      }
-    } catch {}
+  const keystore = process.env.ANDROID_KEYSTORE_PATH;
+  if (!process.env.ANDROID_KEYSTORE_BASE64 && (!keystore || !fs.existsSync(keystore))) {
+    const found = findKeyFiles("android-keystore");
+    // Signing with the wrong key is worse than not signing, so only use an unambiguous match.
+    if (found.length === 1) process.env.ANDROID_KEYSTORE_PATH = found[0];
   }
 }
 
@@ -193,13 +182,10 @@ export function getMaskedCredentialsStatus(req?: Request): CredentialStatusRespo
 
   const ghToken = process.env.GITHUB_TOKEN;
   const sa = getServiceAccount();
+  const apple = getAppleConfig();
   const appleIssuer = process.env.APPLE_ISSUER_ID;
-  const appleKeyId = process.env.APPLE_KEY_ID;
-  const hasAppleKey = Boolean(
-    process.env.APPLE_PRIVATE_KEY ||
-      (process.env.APPLE_PRIVATE_KEY_PATH &&
-        fs.existsSync(process.env.APPLE_PRIVATE_KEY_PATH))
-  );
+  const appleKeyId = apple?.keyId ?? process.env.APPLE_KEY_ID;
+  const hasAppleKey = Boolean(apple || process.env.APPLE_PRIVATE_KEY || findAppleKeyFile(appleKeyId));
   const keystorePath = process.env.ANDROID_KEYSTORE_PATH;
   const keystorePass = process.env.ANDROID_KEYSTORE_PASSWORD;
   const keyAlias = process.env.ANDROID_KEY_ALIAS;
@@ -229,13 +215,13 @@ export function getMaskedCredentialsStatus(req?: Request): CredentialStatusRespo
     googlePlay: googlePlayStatus,
     "google-play": googlePlayStatus,
     apple: {
-      configured: Boolean(appleIssuer && appleKeyId && hasAppleKey),
+      configured: Boolean(apple),
       issuerIdMasked: appleIssuer ? maskString(appleIssuer, 8, 4) : undefined,
       keyId: appleKeyId,
       hasPrivateKey: hasAppleKey,
     },
     keystore: {
-      configured: Boolean(keystorePath && keystorePass && keyAlias),
+      configured: getKeystoreConfig().configured,
       alias: keyAlias,
       pathPresent: Boolean(keystorePath && fs.existsSync(keystorePath)),
     },
