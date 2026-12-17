@@ -87,17 +87,91 @@ function getServiceAccount() {
       const raw = import_fs8.default.readFileSync(jsonPath.trim(), "utf-8");
       return JSON.parse(raw);
     } catch {
-      return null;
+    }
+  }
+  let p12Path = process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH;
+  if (!p12Path || !import_fs8.default.existsSync(p12Path.trim())) {
+    const candidateDirs = [
+      import_path8.default.join(process.cwd(), "../API_Keys"),
+      import_path8.default.join(process.cwd(), "API_Keys")
+    ];
+    for (const dir of candidateDirs) {
+      if (import_fs8.default.existsSync(dir)) {
+        try {
+          const files = import_fs8.default.readdirSync(dir);
+          const p12File = files.find(
+            (f) => (f.endsWith(".p12") || f.endsWith(".pfx")) && (f.includes("play") || f.includes("service") || f.includes("google"))
+          );
+          if (p12File) {
+            p12Path = import_path8.default.join(dir, p12File);
+            process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH = p12Path;
+            break;
+          }
+        } catch {
+        }
+      }
+    }
+  }
+  if (p12Path && import_fs8.default.existsSync(p12Path.trim())) {
+    try {
+      const p12Buf = import_fs8.default.readFileSync(p12Path.trim());
+      const pass = process.env.GOOGLE_SERVICE_ACCOUNT_P12_PASSWORD || "notasecret";
+      const keyProc = (0, import_child_process.spawnSync)(
+        "openssl",
+        ["pkcs12", "-nodes", "-nocerts", "-passin", `pass:${pass}`],
+        {
+          input: p12Buf,
+          encoding: "utf-8"
+        }
+      );
+      const pemMatch = keyProc.stdout?.match(
+        /-----BEGIN[ A-Z0-9_-]+PRIVATE KEY-----[\s\S]*?-----END[ A-Z0-9_-]+PRIVATE KEY-----/
+      );
+      if (pemMatch) {
+        let email = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || "";
+        if (!email) {
+          const certProc = (0, import_child_process.spawnSync)(
+            "openssl",
+            ["pkcs12", "-nodes", "-nokeys", "-passin", `pass:${pass}`],
+            {
+              input: p12Buf,
+              encoding: "utf-8"
+            }
+          );
+          const match = certProc.stdout?.match(
+            /(?:emailAddress|CN)\s*=\s*([^,\/\n\r]+@[^,\/\n\r]+)/i
+          );
+          if (match) email = match[1].trim();
+        }
+        if (email) {
+          const projectId = email.includes("@") ? email.split("@")[1].replace(/\.iam\.gserviceaccount\.com$|\.gserviceaccount\.com$/, "") : "google-play-project";
+          return {
+            type: "service_account",
+            project_id: projectId,
+            private_key_id: "p12-key",
+            private_key: pemMatch[0].trim(),
+            client_email: email,
+            client_id: "",
+            auth_uri: "https://accounts.google.com/o/oauth2/auth",
+            token_uri: GOOGLE_TOKEN_URL,
+            auth_provider_x509_cert_url: "https://www.googleapis.com/oauth2/v1/certs",
+            client_x509_cert_url: ""
+          };
+        }
+      }
+    } catch {
     }
   }
   return null;
 }
-var import_fs8, import_path8;
+var import_fs8, import_path8, import_child_process, GOOGLE_TOKEN_URL;
 var init_client = __esm({
   "src/lib/google-play/client.ts"() {
     "use strict";
     import_fs8 = __toESM(require("fs"));
     import_path8 = __toESM(require("path"));
+    import_child_process = require("child_process");
+    GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
   }
 });
 
@@ -396,7 +470,7 @@ function formatDuration(ms) {
 // src/cli/client.ts
 var import_fs15 = __toESM(require("fs"));
 var import_path14 = __toESM(require("path"));
-var import_os3 = __toESM(require("os"));
+var import_os4 = __toESM(require("os"));
 
 // src/lib/storage/server-store.ts
 var import_fs = __toESM(require("fs"));
@@ -1173,6 +1247,10 @@ function syncEnvFromDisk() {
         const saFile = files.find((f) => f.endsWith(".json") && (f.includes("play") || f.includes("service") || f.includes("google")));
         if (saFile) process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH = import_path9.default.join(defaultKeysDir, saFile);
       }
+      if (!process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH || !import_fs9.default.existsSync(process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH)) {
+        const p12File = files.find((f) => (f.endsWith(".p12") || f.endsWith(".pfx")) && (f.includes("play") || f.includes("service") || f.includes("google")));
+        if (p12File) process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH = import_path9.default.join(defaultKeysDir, p12File);
+      }
       if (!process.env.ANDROID_KEYSTORE_PATH || !import_fs9.default.existsSync(process.env.ANDROID_KEYSTORE_PATH)) {
         const ksFile = files.find((f) => f.endsWith(".jks") || f.endsWith(".keystore"));
         if (ksFile) process.env.ANDROID_KEYSTORE_PATH = import_path9.default.join(defaultKeysDir, ksFile);
@@ -1201,13 +1279,18 @@ function getMaskedCredentialsStatus(req) {
   const keystorePath = process.env.ANDROID_KEYSTORE_PATH;
   const keystorePass = process.env.ANDROID_KEYSTORE_PASSWORD;
   const keyAlias = process.env.ANDROID_KEY_ALIAS;
+  const hasJsonPath = Boolean(
+    process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH && import_fs9.default.existsSync(process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH)
+  );
+  const hasP12Path = Boolean(
+    process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH && import_fs9.default.existsSync(process.env.GOOGLE_SERVICE_ACCOUNT_P12_PATH)
+  );
   const googlePlayStatus = {
     configured: Boolean(sa),
     clientEmail: sa?.client_email,
     projectId: sa?.project_id,
-    hasKeyPath: Boolean(
-      process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH && import_fs9.default.existsSync(process.env.GOOGLE_SERVICE_ACCOUNT_JSON_PATH)
-    )
+    hasKeyPath: hasJsonPath || hasP12Path,
+    keyType: hasP12Path && !hasJsonPath ? "p12" : "json"
   };
   return {
     github: {
@@ -1484,19 +1567,20 @@ function getStorageProvider(req) {
 init_store();
 
 // src/lib/build/engine.ts
-var import_child_process2 = require("child_process");
+var import_child_process3 = require("child_process");
 var import_fs14 = __toESM(require("fs"));
+var import_os3 = __toESM(require("os"));
 var import_path13 = __toESM(require("path"));
 init_store();
 
 // src/lib/build/preflight.ts
-var import_child_process = require("child_process");
+var import_child_process2 = require("child_process");
 var import_fs11 = __toESM(require("fs"));
 var import_path11 = __toESM(require("path"));
 var import_os2 = __toESM(require("os"));
 function tryExec(cmd) {
   try {
-    return (0, import_child_process.execSync)(cmd, { encoding: "utf8", timeout: 3e3, stdio: ["ignore", "pipe", "ignore"] }).trim();
+    return (0, import_child_process2.execSync)(cmd, { encoding: "utf8", timeout: 3e3, stdio: ["ignore", "pipe", "ignore"] }).trim();
   } catch {
     return null;
   }
@@ -2072,7 +2156,7 @@ async function executeBuildPipeline(buildId, params) {
     let gitSuccess = false;
     try {
       await new Promise((resolve, reject) => {
-        const proc = (0, import_child_process2.spawn)(
+        const proc = (0, import_child_process3.spawn)(
           "git",
           ["clone", "--depth", "1", "--branch", branch, cloneUrl, workspaceDir],
           {
@@ -2118,15 +2202,15 @@ async function executeBuildPipeline(buildId, params) {
     let commitAuthor;
     if (gitSuccess) {
       try {
-        commitSha = (0, import_child_process2.execSync)("git rev-parse --short HEAD", {
+        commitSha = (0, import_child_process3.execSync)("git rev-parse --short HEAD", {
           cwd: workspaceDir,
           encoding: "utf8"
         }).trim();
-        commitMessage = (0, import_child_process2.execSync)("git log -1 --pretty=%s", {
+        commitMessage = (0, import_child_process3.execSync)("git log -1 --pretty=%s", {
           cwd: workspaceDir,
           encoding: "utf8"
         }).trim();
-        commitAuthor = (0, import_child_process2.execSync)("git log -1 --pretty=%an", {
+        commitAuthor = (0, import_child_process3.execSync)("git log -1 --pretty=%an", {
           cwd: workspaceDir,
           encoding: "utf8"
         }).trim();
@@ -2193,7 +2277,7 @@ async function executeBuildPipeline(buildId, params) {
     if (hasPubspec && flutterBin) {
       appendServerLog(buildId, `   Executing '${flutterBin} pub get'...`, "info");
       await new Promise((resolve, reject) => {
-        const proc = (0, import_child_process2.spawn)(flutterBin, ["pub", "get"], {
+        const proc = (0, import_child_process3.spawn)(flutterBin, ["pub", "get"], {
           cwd: workspaceDir,
           stdio: ["ignore", "pipe", "pipe"],
           env: sanitizedEnv,
@@ -2277,7 +2361,7 @@ async function executeBuildPipeline(buildId, params) {
       const buildExecutable = hasPubspec ? flutterBin : "xcodebuild";
       try {
         await new Promise((resolve, reject) => {
-          const proc = (0, import_child_process2.spawn)(buildExecutable, buildArgs, {
+          const proc = (0, import_child_process3.spawn)(buildExecutable, buildArgs, {
             cwd: workspaceDir,
             stdio: ["ignore", "pipe", "pipe"],
             env: sanitizedEnv,
@@ -2356,7 +2440,7 @@ async function executeBuildPipeline(buildId, params) {
       ];
       const buildExecutable = hasPubspec ? flutterBin : "bash";
       await new Promise((resolve, reject) => {
-        const proc = (0, import_child_process2.spawn)(buildExecutable, buildArgs, {
+        const proc = (0, import_child_process3.spawn)(buildExecutable, buildArgs, {
           cwd: hasPubspec ? workspaceDir : import_path13.default.join(workspaceDir, "android"),
           stdio: ["ignore", "pipe", "pipe"],
           env: sanitizedEnv,
@@ -2412,11 +2496,11 @@ async function executeBuildPipeline(buildId, params) {
         try {
           const infoPlist = import_path13.default.join(appTargetDir, "Info.plist");
           if (import_fs14.default.existsSync(infoPlist)) {
-            appBundleId = (0, import_child_process2.execSync)(`plutil -extract CFBundleIdentifier raw "${infoPlist}"`, { encoding: "utf8" }).trim();
+            appBundleId = (0, import_child_process3.execSync)(`plutil -extract CFBundleIdentifier raw "${infoPlist}"`, { encoding: "utf8" }).trim();
           }
         } catch {
         }
-        const apiKeysDir = import_path13.default.join(os.homedir(), "Desktop/API_Keys");
+        const apiKeysDir = import_path13.default.join(import_os3.default.homedir(), "Desktop/API_Keys");
         const workspaceEmbedded = import_path13.default.join(workspaceDir, "ios/embedded.mobileprovision");
         if (import_fs14.default.existsSync(workspaceEmbedded)) {
           foundProfile = workspaceEmbedded;
@@ -2425,7 +2509,7 @@ async function executeBuildPipeline(buildId, params) {
           for (const p of allProfiles) {
             const full = import_path13.default.join(apiKeysDir, p);
             try {
-              const xml = (0, import_child_process2.execSync)(`security cms -D -i "${full}"`, { encoding: "utf8" });
+              const xml = (0, import_child_process3.execSync)(`security cms -D -i "${full}"`, { encoding: "utf8" });
               if (appBundleId && xml.includes(appBundleId)) {
                 foundProfile = full;
                 break;
@@ -2445,8 +2529,8 @@ async function executeBuildPipeline(buildId, params) {
           try {
             const rawProfilePlist = import_path13.default.join(buildDir, "profile.plist");
             const rawEntitlementsPlist = import_path13.default.join(buildDir, "entitlements.plist");
-            (0, import_child_process2.execSync)(`security cms -D -i "${foundProfile}" > "${rawProfilePlist}"`);
-            (0, import_child_process2.execSync)(`plutil -extract Entitlements xml1 -o "${rawEntitlementsPlist}" "${rawProfilePlist}"`);
+            (0, import_child_process3.execSync)(`security cms -D -i "${foundProfile}" > "${rawProfilePlist}"`);
+            (0, import_child_process3.execSync)(`plutil -extract Entitlements xml1 -o "${rawEntitlementsPlist}" "${rawProfilePlist}"`);
             if (import_fs14.default.existsSync(rawEntitlementsPlist)) {
               entitlementsFile = rawEntitlementsPlist;
               appendServerLog(buildId, `   [SIGNING]: Extracted entitlements from provisioning profile.`, "info");
@@ -2455,15 +2539,15 @@ async function executeBuildPipeline(buildId, params) {
           }
         }
         try {
-          const homeDir = process.env.HOME || os.homedir();
+          const homeDir = process.env.HOME || import_os3.default.homedir();
           const keychainDb = import_path13.default.join(homeDir, "Library/Keychains/appflow.keychain-db");
           if (import_fs14.default.existsSync(keychainDb)) {
             try {
-              (0, import_child_process2.execSync)(`security unlock-keychain -p "appflow_ci_secret" "${keychainDb}" 2>/dev/null || true`);
+              (0, import_child_process3.execSync)(`security unlock-keychain -p "appflow_ci_secret" "${keychainDb}" 2>/dev/null || true`);
             } catch {
             }
           }
-          const idOutput = (0, import_child_process2.execSync)("security find-identity -v -p codesigning", { encoding: "utf8" });
+          const idOutput = (0, import_child_process3.execSync)("security find-identity -v -p codesigning", { encoding: "utf8" });
           const match = idOutput.match(/"([^"]*Apple Distribution[^"]*)"/i) || idOutput.match(/"([^"]*Apple Development[^"]*)"/i);
           if (match && match[1]) {
             const identity = match[1];
@@ -2472,7 +2556,7 @@ async function executeBuildPipeline(buildId, params) {
             if (import_fs14.default.existsSync(fwDir)) {
               for (const fw of import_fs14.default.readdirSync(fwDir)) {
                 try {
-                  (0, import_child_process2.execSync)(`codesign -f -s "${identity}" --timestamp "${import_path13.default.join(fwDir, fw)}"`);
+                  (0, import_child_process3.execSync)(`codesign -f -s "${identity}" --timestamp "${import_path13.default.join(fwDir, fw)}"`);
                 } catch (fwErr) {
                   appendServerLog(buildId, `   [SIGNING WARNING]: Framework sign failed: ${fwErr instanceof Error ? fwErr.message : String(fwErr)}`, "warn");
                 }
@@ -2480,7 +2564,7 @@ async function executeBuildPipeline(buildId, params) {
             }
             try {
               const entitlementsArg = entitlementsFile ? `--entitlements "${entitlementsFile}" --generate-entitlement-der` : "";
-              (0, import_child_process2.execSync)(`codesign -f -s "${identity}" ${entitlementsArg} --timestamp "${appTargetDir}"`);
+              (0, import_child_process3.execSync)(`codesign -f -s "${identity}" ${entitlementsArg} --timestamp "${appTargetDir}"`);
               appendServerLog(buildId, `   [SIGNING]: Successfully signed application executable and bundle with entitlements.`, "info");
             } catch (appSignErr) {
               appendServerLog(buildId, `   [SIGNING ERROR]: Runner.app sign failed: ${appSignErr instanceof Error ? appSignErr.message : String(appSignErr)}`, "error");
@@ -2490,7 +2574,7 @@ async function executeBuildPipeline(buildId, params) {
           appendServerLog(buildId, `   [SIGNING NOTICE]: Automated codesigning could not complete: ${ciSignErr instanceof Error ? ciSignErr.message : String(ciSignErr)}`, "warn");
         }
         try {
-          (0, import_child_process2.execSync)(`/usr/bin/zip -r -q "${destPath}" Payload`, { cwd: buildDir });
+          (0, import_child_process3.execSync)(`/usr/bin/zip -r -q "${destPath}" Payload`, { cwd: buildDir });
         } finally {
           import_fs14.default.rmSync(tempPayload, { recursive: true, force: true });
         }
@@ -3216,7 +3300,7 @@ async function deepAnalyzeRepository(owner, repo, ref) {
 }
 
 // src/cli/client.ts
-var GLOBAL_CONFIG_DIR = import_path14.default.join(import_os3.default.homedir(), ".appflow");
+var GLOBAL_CONFIG_DIR = import_path14.default.join(import_os4.default.homedir(), ".appflow");
 var GLOBAL_CONFIG_FILE = import_path14.default.join(GLOBAL_CONFIG_DIR, "config.json");
 function loadCLIConfig() {
   const config = {
@@ -3370,9 +3454,7 @@ var AppFlowClient = class {
     if (logData.lines.length > 0) {
       return logData.lines.map((l) => `[${l.timestamp?.slice(11, 19) || ""}] [${l.level?.toUpperCase() || "INFO"}] ${l.message}`).join("\n");
     }
-    const build = getServerBuild(id);
-    if (!build) return "";
-    return build.logs?.join("\n") || "";
+    return "";
   }
   // --- RELEASES ---
   async listReleases(appId) {
@@ -3643,7 +3725,7 @@ ${colors.bold}${colors.brightCyan}=== Builds History (${builds.length}) ===${col
       `v${b.version || "1.0.0"} (#${b.buildNumber || 1})`,
       b.branch || "main",
       formatDuration(b.durationMs),
-      b.createdAt ? new Date(b.createdAt).toLocaleDateString() : "-"
+      b.startedAt ? new Date(b.startedAt).toLocaleDateString() : "-"
     ]);
     renderTable(["Build ID", "App", "Platform", "Status", "Version", "Branch", "Duration", "Date"], rows);
     return;
@@ -3678,7 +3760,7 @@ ${colors.bold}${colors.brightCyan}Build Details: ${build.id}${colors.reset}
       ["Version", `v${build.version} (#${build.buildNumber})`],
       ["Duration", formatDuration(build.durationMs)],
       ["Artifact", build.artifactPath || "-"],
-      ["Error / Reason", build.error || "-"],
+      ["Error / Reason", build.errorSummary || "-"],
       ["Started", build.startedAt ? new Date(build.startedAt).toLocaleString() : "-"],
       ["Completed", build.completedAt ? new Date(build.completedAt).toLocaleString() : "-"]
     ];
@@ -3938,18 +4020,12 @@ ${colors.bold}${colors.brightCyan}=== Mobile Architecture Analysis: ${owner}/${r
 `);
       const summaryRows = [
         ["Framework Type", analysis.framework.toUpperCase()],
-        ["Language", analysis.language || "Unknown"],
         ["Android Support", analysis.hasAndroid ? badge("Detected", "success") : badge("Not detected", "neutral")],
-        ["iOS Support", analysis.hasIos ? badge("Detected", "success") : badge("Not detected", "neutral")],
+        ["iOS Support", analysis.hasIOS ? badge("Detected", "success") : badge("Not detected", "neutral")],
         ["Android Package", analysis.androidPackage || "-"],
-        ["iOS Bundle ID", analysis.iosBundleId || "-"],
-        ["Default Branch", analysis.defaultBranch || "main"]
+        ["iOS Bundle ID", analysis.iosBundleId || "-"]
       ];
       renderTable(["Attribute", "Result"], summaryRows);
-      if (analysis.detectedVariants && analysis.detectedVariants.length > 0) {
-        console.log(`${colors.bold}Detected Build Variants:${colors.reset} ${analysis.detectedVariants.join(", ")}
-`);
-      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       console.error(`${colors.brightRed}Failed to analyze repository: ${msg}${colors.reset}`);

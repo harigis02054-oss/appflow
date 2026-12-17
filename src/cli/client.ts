@@ -1,13 +1,13 @@
 import fs from "fs";
 import path from "path";
 import os from "os";
-import type { AppRecord, BuildRecord, ReleaseModel } from "../lib/types";
+import type { AppRecord, ReleaseModel } from "../lib/types";
 import { getStorageProvider } from "../lib/storage/provider";
-import { listServerBuilds, getServerBuild, getServerLogs } from "../lib/build/store";
+import { listServerBuilds, getServerBuild, getServerLogs, type ServerBuildRecord } from "../lib/build/store";
 import { runBuildPipeline, StartBuildParams } from "../lib/build/engine";
 import { listReleases, getRelease, deleteRelease } from "../lib/release/store";
 import { createReleasePipeline, advanceReleaseToBuild, transitionReleaseStage } from "../lib/release/orchestrator";
-import { inspectSystemToolchain, type PreflightStatus } from "../lib/build/preflight";
+import { inspectSystemToolchain, type ToolchainStatus } from "../lib/build/preflight";
 import { getMaskedCredentialsStatus, type CredentialStatusResponse } from "../lib/credentials/manager";
 import { deepAnalyzeRepository } from "../lib/github/analyzer";
 
@@ -70,7 +70,7 @@ export class AppFlowClient {
   }
 
   // --- DOCTOR & CREDENTIALS ---
-  async getDoctorStatus(): Promise<{ toolchain: PreflightStatus; credentials: CredentialStatusResponse }> {
+  async getDoctorStatus(): Promise<{ toolchain: ToolchainStatus; credentials: CredentialStatusResponse }> {
     if (this.isRemote && this.config.apiUrl) {
       const [toolchainRes, credsRes] = await Promise.all([
         fetch(`${this.config.apiUrl}/api/builds/environment`).then((r) => r.json()),
@@ -152,7 +152,7 @@ export class AppFlowClient {
   }
 
   // --- BUILDS ---
-  async listBuilds(appId?: string): Promise<BuildRecord[]> {
+  async listBuilds(appId?: string): Promise<ServerBuildRecord[]> {
     if (this.isRemote && this.config.apiUrl) {
       const url = appId ? `${this.config.apiUrl}/api/builds?appId=${encodeURIComponent(appId)}` : `${this.config.apiUrl}/api/builds`;
       const res = await fetch(url);
@@ -162,7 +162,7 @@ export class AppFlowClient {
     return listServerBuilds(appId);
   }
 
-  async getBuild(id: string): Promise<BuildRecord | null> {
+  async getBuild(id: string): Promise<ServerBuildRecord | null> {
     if (this.isRemote && this.config.apiUrl) {
       const res = await fetch(`${this.config.apiUrl}/api/builds/${encodeURIComponent(id)}`);
       const data = await res.json();
@@ -171,7 +171,7 @@ export class AppFlowClient {
     return getServerBuild(id);
   }
 
-  async triggerBuild(params: StartBuildParams): Promise<BuildRecord> {
+  async triggerBuild(params: StartBuildParams): Promise<ServerBuildRecord> {
     if (this.isRemote && this.config.apiUrl) {
       const res = await fetch(`${this.config.apiUrl}/api/builds`, {
         method: "POST",
@@ -198,9 +198,7 @@ export class AppFlowClient {
     if (logData.lines.length > 0) {
       return logData.lines.map((l) => `[${l.timestamp?.slice(11, 19) || ""}] [${l.level?.toUpperCase() || "INFO"}] ${l.message}`).join("\n");
     }
-    const build = getServerBuild(id);
-    if (!build) return "";
-    return build.logs?.join("\n") || "";
+    return "";
   }
 
   // --- RELEASES ---

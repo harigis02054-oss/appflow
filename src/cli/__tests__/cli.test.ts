@@ -25,7 +25,7 @@ describe("AppFlow CLI Interface", () => {
 
   it("prints help when called with --help", async () => {
     await main(["--help"]);
-    const output = logSpy.mock.calls.map((c) => c[0]).join("\n");
+    const output = logSpy.mock.calls.map((c: unknown[]) => c[0]).join("\n");
     expect(output).toContain("AppFlow CLI");
     expect(output).toContain("USAGE");
     expect(output).toContain("COMMANDS");
