@@ -3346,11 +3346,16 @@ var AppFlowClient = class {
   // --- DOCTOR & CREDENTIALS ---
   async getDoctorStatus() {
     if (this.isRemote && this.config.apiUrl) {
-      const [toolchainRes, credsRes] = await Promise.all([
-        fetch(`${this.config.apiUrl}/api/builds/environment`).then((r) => r.json()),
-        fetch(`${this.config.apiUrl}/api/credentials/status`).then((r) => r.json())
+      const getJson = async (route) => {
+        const res = await fetch(`${this.config.apiUrl}${route}`);
+        if (!res.ok) throw new Error(`${route} returned HTTP ${res.status}`);
+        return res.json();
+      };
+      const [toolchain2, { providers }] = await Promise.all([
+        getJson("/api/builds/environment"),
+        getJson("/api/credentials")
       ]);
-      return { toolchain: toolchainRes, credentials: credsRes };
+      return { toolchain: toolchain2, credentials: providers };
     }
     const toolchain = inspectSystemToolchain();
     const credentials = getMaskedCredentialsStatus();
